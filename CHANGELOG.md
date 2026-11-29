@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased（kit 0.7.4-dev.1）
+## 0.7.4 — 2026-11-29 · persona 快照导入
 
 ### 新增
 
