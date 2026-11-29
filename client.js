@@ -86,6 +86,8 @@ window.__ModuleLoader__.load({
       ['hongguoDanmaku', true],
       ['getPersonas', true],
       ['confirmPersona', true],
+      ['importPersonaSnapshot', true],
+      ['previewPersonaSnapshot', true],
       ['getRuns', true],
       ['createRun', true],
       ['updateRun', true],
@@ -608,6 +610,8 @@ window.__ModuleLoader__.load({
       const [materialData, setMaterialData] = React.useState(null)
       const [mediaData, setMediaData] = React.useState(null)
       const [personaData, setPersonaData] = React.useState(null)
+      const [personaImportPath, setPersonaImportPath] = React.useState('')
+      const [personaPreview, setPersonaPreview] = React.useState(null)
       const [runsData, setRunsData] = React.useState(null)
       const [analysisData, setAnalysisData] = React.useState(null)
       const [fadeData, setFadeData] = React.useState(null)
@@ -1306,6 +1310,40 @@ window.__ModuleLoader__.load({
           setBeatMessage(String(error?.message ?? error))
         }
       }, [remote, sessionId, data])
+
+      const previewPersonaImportNow = React.useCallback(async function () {
+        if (!remote || !data || !data.book) return
+        const path = String(personaImportPath || '').trim()
+        if (!path) { setBeatMessage('先填 persona 快照 JSON 的绝对路径'); return }
+        try {
+          const preview = await Promise.resolve(remote.previewPersonaSnapshot(sessionId, { book: data.book, path })).then(unwrap)
+          if (!preview || preview.ok === false) { setBeatMessage(preview?.message || preview?.code || '快照预览失败'); return }
+          setPersonaPreview(preview)
+          setBeatMessage(preview.idempotent
+            ? '这个 persona revision 已导入过，no-op'
+            : '预览：新增 ' + preview.added.length + ' / 更新 ' + preview.updated.length + ' / 不变 ' + preview.unchanged.length)
+        } catch (error) {
+          setBeatMessage(String(error?.message ?? error))
+        }
+      }, [remote, sessionId, data, personaImportPath])
+
+      const importPersonaNow = React.useCallback(async function () {
+        if (!remote || !data || !data.book) return
+        const path = String(personaImportPath || '').trim()
+        if (!path) { setBeatMessage('先填 persona 快照 JSON 的绝对路径'); return }
+        try {
+          const result = await Promise.resolve(remote.importPersonaSnapshot(sessionId, { book: data.book, path })).then(unwrap)
+          if (!result || result.ok === false) { setBeatMessage(result?.message || result?.code || '人物卡快照导入失败'); return }
+          setBeatMessage(result.idempotent
+            ? '这个 persona revision 已导入过，no-op'
+            : '快照已导入：新增 ' + result.added.length + ' / 更新 ' + result.updated.length + '，待作者确认')
+          const personas = await Promise.resolve(remote.getPersonas(sessionId, { book: data.book })).then(unwrap).catch(() => null)
+          if (personas) setPersonaData(personas)
+          setPersonaPreview(null)
+        } catch (error) {
+          setBeatMessage(String(error?.message ?? error))
+        }
+      }, [remote, sessionId, data, personaImportPath])
 
       const canonSourceId = (materialData && materialData.canon && materialData.canon.sourceId) ? materialData.canon.sourceId : ''
 
@@ -2697,6 +2735,20 @@ window.__ModuleLoader__.load({
                 h('div', { className: 'nk-card-head' },
                   h('div', { className: 'nk-card-title' }, '人物卡'),
                   h('span', { className: 'nk-meta' }, personas.length ? confirmedPersonas + ' / ' + personas.length + ' 已确认' : '未建')),
+                h('div', { className: 'nk-kv', style: { alignItems: 'center', gap: 4 } },
+                  h('input', {
+                    className: 'nk-input', style: { flex: 1, minWidth: 0 }, value: personaImportPath,
+                    placeholder: 'persona 快照 .json 绝对路径',
+                    onChange: function (event) { setPersonaImportPath(event.target.value); setPersonaPreview(null) },
+                  }),
+                  h('button', { type: 'button', className: 'nk-btn', onClick: previewPersonaImportNow }, '预览'),
+                  h('button', { type: 'button', className: 'nk-btn', onClick: importPersonaNow }, '导入')),
+                personaPreview
+                  ? h('div', { className: 'nk-meta', style: { marginTop: 4 } },
+                      personaPreview.idempotent
+                        ? '该 revision 已导入'
+                        : '待导入：新增 ' + personaPreview.added.length + ' / 更新 ' + personaPreview.updated.length + ' / 不变 ' + personaPreview.unchanged.length)
+                  : null,
                 personas.length
                   ? personas.slice(0, 8).map(function (persona) {
                       return h('div', { key: persona.id, className: 'nk-kv', style: { alignItems: 'center', gap: 6 } },

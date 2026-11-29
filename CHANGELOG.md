@@ -1,5 +1,19 @@
 # Changelog
 
+## Unreleased（kit 0.7.4-dev.1）
+
+### 新增
+
+- persona 快照导入器：`importPersonaSnapshot` / `previewPersonaSnapshot`，支持 persona 0.2 的 `personaRevision`、快照 hash 校验、稳定 id（`per-persona-*`）、同 revision no-op、更新后回到 `proposed` 等作者确认；记录 `importedFromPersona` 审计，不写 `.dsh-novel-persona`。
+- 风格页「人物卡」新增「导入 persona 快照」按钮：输入快照 JSON 路径 → 预览新增/更新/不变 → 导入后逐张确认。
+- Remote 新增 `importPersonaSnapshot` / `previewPersonaSnapshot`；client 同源方法表同步。
+
+### 测试
+
+- `test/native-personas.test.mjs` 新增快照 hash/diff/幂等/更新回 proposed 用例；跨包验证 persona 真实快照可导入。
+- 全量 `npm test`：272 项，269 通过 / 3 跳过 / 0 失败；`npm run check` 通过（65 remote）。
+- 本轮只改 kit 原生人物卡导入旁路，不接 persona 运行时、不共享账本。
+
 ## 0.7.3 — 2026-11-27 · README 徽章补发
 
 ### 修复
