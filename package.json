@@ -1,6 +1,6 @@
 {
   "name": "dsh-novel-kit",
-  "version": "0.7.6",
+  "version": "0.7.7",
   "description": "面向长篇连载与同人作者的写作工作台：整理章节计划、作者决策、章节记忆、文风档案与原著依据；开章前装配可用资料，写后检查禁忌、称呼和已登记引文，再以可恢复事务提交正文与账本变更。",
   "type": "module",
   "main": "index.js",
@@ -24,6 +24,7 @@
     "LICENSE",
     "docs/*.md",
     "docs/mockups/live/wb-desk-dark.png",
+    "docs/mockups/live/wb-voice-light.png",
     "docs/mockups/live/wb-chapter-light.png",
     "docs/mockups/live/wb-canon-demo-light.png",
     "THIRD_PARTY_NOTICES.md"
@@ -31,6 +32,8 @@
   "scripts": {
     "test": "node --require ./test/legacy-env.cjs --test",
     "acceptance": "node scripts/acceptance-native.mjs",
+    "acceptance:editor": "node scripts/acceptance-editor.mjs",
+    "acceptance:recovery": "node scripts/acceptance-recovery.mjs",
     "acceptance:native": "node scripts/acceptance-native.mjs",
     "bench:native": "node scripts/bench-native.mjs",
     "acceptance:real": "node --require ./test/legacy-env.cjs scripts/acceptance-real.mjs",

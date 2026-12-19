@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url'
 const here = path.dirname(fileURLToPath(import.meta.url))
 const repo = path.resolve(here, '..')
 
-test('发布清单：包含运行必需文件与 README 用到的三张图', async () => {
+test('发布清单：包含运行必需文件与工作台截图', async () => {
   const pkg = JSON.parse(await readFile(path.join(repo, 'package.json'), 'utf8'))
   const files = pkg.files ?? []
   for (const needle of ['index.js', 'client.js', 'lib', 'locale', 'cordis.patch.yml', 'README.md', 'LICENSE']) {
@@ -29,7 +29,9 @@ test('README 引用的本地图片都真实存在', async () => {
   const readme = await readFile(path.join(repo, 'README.md'), 'utf8')
   const refs = [...readme.matchAll(/!\[[^\]]*\]\((docs\/[^)\s]+)\)/gu)].map((match) => match[1])
   assert.ok(refs.length >= 2, 'README 至少要有一张真实界面图')
+  const pkg = JSON.parse(await readFile(path.join(repo, 'package.json'), 'utf8'))
   for (const rel of refs) {
+    assert.ok(pkg.files.includes(rel), '打包清单没有包含 README 图片：' + rel)
     const absolute = path.join(repo, rel)
     const exists = await readFile(absolute).then(() => true).catch(() => false)
     assert.equal(exists, true, 'README 引用的图片不存在：' + rel)

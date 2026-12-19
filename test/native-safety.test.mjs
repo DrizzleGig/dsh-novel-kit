@@ -35,9 +35,9 @@ function scenario(name, fn) {
     await fn(root)
   })
 }
-async function begin(root) {
+async function begin(root, revisionOf = null) {
   const { bookId } = await ensureBook({ root, book })
-  const { session } = await startChapter({ root, book, chapter })
+  const { session } = await startChapter({ root, book, chapter, revisionOf })
   const sessionId = session.id
   const { draft } = await writeChapter({ root, sessionId, text: quote })
   return { bookId, sessionId, draft }
@@ -90,7 +90,8 @@ for (const change of ['新增', '修改', '改名', '多候选']) {
     const file = path.join(bodyDir(root, bookId), '第1章.md')
     const other = path.join(bodyDir(root, bookId), '第1章_另稿.md')
     if (change !== '新增') put(file, '旧稿')
-    const { sessionId } = await begin(root)
+    const { sha256 } = await import('../lib/storage/atomic-json.js')
+    const { sessionId } = await begin(root, change === '新增' ? null : sha256('旧稿'))
     if (change === '改名') fs.renameSync(file, other)
     else put(change === '多候选' ? other : file, '外部编辑')
     const before = [file, other].map(f => fs.existsSync(f) && read(f))

@@ -65,6 +65,7 @@ window.__ModuleLoader__.load({
       ['startChapter', true],
       ['getDraft', true],
       ['saveDraft', true],
+      ['saveRecoveryDraft', true],
       ['updateCanon', true],
       ['confirmCanon', true],
       ['getInbox', true],
@@ -469,7 +470,7 @@ window.__ModuleLoader__.load({
 
     function unwrap(rpc) {
       if (rpc && rpc.ok === false) {
-        const reason = rpc.error ? (rpc.error.message || rpc.error.code) : '未知错误'
+        const reason = rpc.error ? (rpc.error.message || rpc.error.code) : (rpc.message || rpc.code || '未知错误')
         throw new Error('面板读取失败：' + String(reason || ''))
       }
       return rpc && typeof rpc === 'object' && 'value' in rpc ? rpc.value : rpc
@@ -490,7 +491,7 @@ window.__ModuleLoader__.load({
     function deriveNextAction({ session = null, data = null, lastChapter = 0 } = {}) {
       const pending = session && Array.isArray(session.pendingDecisionIds) ? session.pendingDecisionIds.length : 0
       const chapter = session
-        ? (session.state === 'completed' ? Number(session.chapter) + 1 : Number(session.chapter))
+        ? (session.state === 'completed' ? Math.max(Number(lastChapter), Number(session.chapter)) + 1 : Number(session.chapter))
         : Number(lastChapter) + 1
       if (!session) {
         return { kind: 'start', chapter, title: '开始一章', detail: '点下方按钮装配四段依据；也可以先在聊天里计划。' }
@@ -692,7 +693,6 @@ window.__ModuleLoader__.load({
       const [operationsData, setOperationsData] = React.useState(null)
       const [previewData, setPreviewData] = React.useState(null)
       // 有未保存正文时，「返回任务卡」第一次点只给提醒，第二次才真走。
-      const [exitArm, setExitArm] = React.useState(false)
       // 导入动线：选目录 → 列文件 → 学文笔 / 建 canon。右栏删掉后，这是唯一的导入入口。
       const [importDir, setImportDir] = React.useState('')
       const [importFiles, setImportFiles] = React.useState(null)
@@ -711,83 +711,105 @@ window.__ModuleLoader__.load({
       // 草稿归属：切书/换章后回来晚了的响应不能写进当前编辑器。
       const draftTargetRef = React.useRef({ book: null, sessionId: null })
       const saveInFlightRef = React.useRef(false)
-      // 有未保存正文时切书：先在这里停下，等作者选保存还是丢弃。
       const [pendingBook, setPendingBook] = React.useState(null)
       const editVersionRef = React.useRef(0)
+      const dirtyRef = React.useRef(false)
       const bookRef = React.useRef(null)
-      const load = React.useCallback(async function (nextBook) {
-        if (!remote) {
-          setState({ phase: 'error', data: null, error: '工作台读接口未就绪：请更新并重载 DSH。' })
-          return
-        }
-        // 切书必须先把编辑器里的稿清掉：否则 A 书的正文会留在 B 书的编辑器里，
-        // 保存时按 B 书的版本号写，轻则串稿，重则把别人的章节覆盖掉。
-        const switching = Boolean(nextBook) && nextBook !== bookRef.current
-        if (switching) {
-          editVersionRef.current = 0
-          bookRef.current = nextBook
-          setDraftState({ text: '', version: 0, hash: null, chars: 0, loaded: false, dirty: false })
-          setSaveState({ phase: 'idle', message: '' })
-          setExitArm(false)
-        }
-        const requestId = requestRef.current + 1
-        requestRef.current = requestId
-        setState((prev) => ({ phase: prev.data ? 'refreshing' : 'loading', data: prev.data, error: null }))
+      const selectionRef = React.useRef({})
+      const settingsRequest = React.useRef(0)
+      const recoveryWrite = React.useRef(Promise.resolve())
+
+      // 快照成功后再换目标。等待期间有新输入时，旧界面及输入继续保留。
+      const load = React.useCallback(async function (nextBook, selection, discard = false) {
+        if (!remote) return
+        const targetBook = nextBook || bookRef.current || null
+        const target = selection || (targetBook === bookRef.current ? selectionRef.current : {})
+        const requestId = ++requestRef.current
+        const version = editVersionRef.current
+        setState(prev => ({ ...prev, phase: prev.data ? 'refreshing' : 'loading', error: null }))
         try {
-          const data = await Promise.resolve(remote.getSnapshot(sessionId, { book: nextBook || book || null })).then(unwrap)
+          const data = await Promise.resolve(remote.getSnapshot(sessionId, { book: targetBook, ...target })).then(unwrap)
+          if (!data || data.ok === false) throw new Error(data?.message || '读取作品失败')
+          if (targetBook && data.book !== targetBook) throw new Error('返回的作品与所选作品不符')
+          if (target.chapterSessionId && data.session?.id !== target.chapterSessionId) throw new Error('返回了其他章节会话')
+          if (target.bodyChapter && (!data.session?.readOnly || data.session.chapter !== target.bodyChapter)) throw new Error('正文目标不符')
           const diag = await Promise.resolve(remote.getDiagnostics(sessionId)).then(unwrap).catch(() => null)
           if (requestRef.current !== requestId) return
+          const previous = draftTargetRef.current
+          const changed = previous.book !== data.book || previous.sessionId !== (data.session?.id ?? null) ||
+            Boolean(previous.readOnly) !== Boolean(data.session?.readOnly)
+          if (changed && dirtyRef.current && (!discard || version !== editVersionRef.current)) {
+            throw new Error('仍有未保存的输入，已保留当前章节。')
+          }
+          if (changed) {
+            dirtyRef.current = false
+            draftTargetRef.current = { book: data.book, sessionId: data.session?.id ?? null, readOnly: data.session?.readOnly }
+            setDraftState({ text: '', version: 0, hash: null, chars: 0, loaded: false, dirty: false })
+            setSaveState({ phase: 'idle', message: '' })
+            setStoryData(null)
+          }
+          if (bookRef.current !== data.book) {
+            settingsRequest.current++
+            setWorkSettings(null)
+          }
+          bookRef.current = data.book
+          selectionRef.current = target
+          setBook(data.book || '')
           setState({ phase: 'ready', data, diag, error: null })
         } catch (error) {
-          if (requestRef.current !== requestId) return
-          setState({ phase: 'error', data: null, error: String(error?.message ?? error) })
+          if (requestRef.current === requestId) setState(prev => ({ ...prev, phase: 'error', error: String(error?.message ?? error) }))
         }
-      }, [remote, sessionId, book])
+      }, [remote, sessionId])
 
       React.useEffect(function () { load() }, [load])
-
-      // 自动选书：快照没指定书时，用工作区里发现的第一本书再取一次。
-      // 没有这一步，快照的 book/session 全是 null，七个页面会永远停在「加载…」。
       React.useEffect(function () {
         if (book) return
-        const found = (state.data && state.data.workspace && (
-          (Array.isArray(state.data.workspace.kitBooks) && state.data.workspace.kitBooks[0])
-          || (Array.isArray(state.data.workspace.beat) && state.data.workspace.beat[0])
-        )) || null
-        if (!found) return
-        bookRef.current = found
-        setBook(found)
-        load(found)
+        const workspace = state.data?.workspace
+        const found = workspace?.kitBooks?.[0] || workspace?.beat?.[0]
+        if (found) load(found)
       }, [book, state.data, load])
 
-      const loadDraft = React.useCallback(async function (session) {
-        if (!remote || !session || !session.id || typeof remote.getDraft !== 'function') return
-        const target = { book: (state.data && state.data.book) || bookRef.current || null, sessionId: session.id }
-        draftTargetRef.current = target
-        try {
-          const result = await Promise.resolve(remote.getDraft(sessionId, { chapterSessionId: session.id })).then(unwrap)
-          // 响应回来时目标已经变了（切书 / 换章 / 又发起了一次加载）：丢弃，不覆盖当前编辑器。
-          if (draftTargetRef.current.book !== target.book || draftTargetRef.current.sessionId !== target.sessionId) return
-          if (result && result.draft) {
-            editVersionRef.current = 0
-            setDraftState({
-              text: result.draft.text ?? '', version: result.draft.version ?? 0, hash: result.draft.hash ?? null,
-              chars: result.draft.chars ?? 0, loaded: true, dirty: false,
-            })
-          } else {
-            editVersionRef.current = 0
-            setDraftState({ text: '', version: 0, hash: null, chars: 0, loaded: true, dirty: false })
-          }
-        } catch (error) {
-          setSaveState({ phase: 'error', message: String(error?.message ?? error) })
-        }
-      }, [remote, sessionId, state.data && state.data.book])
-
       const data = state.data
-      const sessionKey = data && data.session ? data.session.id : null
+      const sessionKey = data?.session?.id ?? null
+      const loadDraft = React.useCallback(async function (session, discard = false) {
+        if (!remote || !session?.id || typeof remote.getDraft !== 'function') return
+        if (dirtyRef.current && !discard) return
+        const target = { book: data.book, sessionId: session.id, readOnly: session.readOnly }
+        const seq = editVersionRef.current
+        draftTargetRef.current = target
+        const current = () => draftTargetRef.current === target && editVersionRef.current === seq
+        try {
+          const request = session.readOnly
+            ? { book: target.book, bodyChapter: session.chapter }
+            : { book: target.book, chapterSessionId: session.id, chapter: session.chapter }
+          const result = await Promise.resolve(remote.getDraft(sessionId, request)).then(unwrap)
+          if (!current()) return
+          if (!result || result.ok === false || !('draft' in result)) throw new Error(result?.message || result?.code || '草稿读取失败')
+          const item = result.draft
+          if ((item && typeof item.text !== 'string') || (session.readOnly && !item)) throw new Error('没有读到完整正文')
+          if (result.sessionId && result.sessionId !== session.id) throw new Error('返回了其他章节的草稿')
+          dirtyRef.current = false
+          target.recoveryHash = result.recovery?.hash
+          setDraftState({
+            text: item?.text ?? '', version: item?.version ?? 0, hash: item?.hash ?? null,
+            chars: item?.chars ?? 0, loaded: true, dirty: false, original: result.original, recovery: result.recovery,
+          })
+          setSaveState({ phase: result.warning ? 'error' : 'idle', message: result.warning || '' })
+        } catch (error) {
+          if (current()) setSaveState({ phase: 'error', message: String(error?.message ?? error) })
+        }
+      }, [remote, sessionId, data?.book])
+
       React.useEffect(function () {
         if (sessionKey) loadDraft(data.session)
-      }, [sessionKey, loadDraft])
+      }, [sessionKey, data?.session?.readOnly, loadDraft])
+
+      React.useEffect(function () {
+        if (!draftState.dirty || typeof window === 'undefined') return
+        const guard = event => { event.preventDefault(); event.returnValue = '' }
+        window.addEventListener('beforeunload', guard)
+        return () => window.removeEventListener('beforeunload', guard)
+      }, [draftState.dirty])
 
       React.useEffect(function () {
         setStoryData(null)
@@ -845,23 +867,51 @@ window.__ModuleLoader__.load({
         return function () { cancelled = true }
       }, [remote, sessionId, data && data.book, data && data.session && data.session.revision, section])
 
+      // 停笔后写入工作区副本。正式保存会等候已发出的请求，两个窗口不能相互抢写。
+      React.useEffect(function () {
+        if (!draftState.dirty || draftState.recovery || !sessionKey || typeof remote?.saveRecoveryDraft !== 'function') return
+        const target = draftTargetRef.current
+        const seq = editVersionRef.current
+        const current = () => dirtyRef.current && seq === editVersionRef.current && draftTargetRef.current === target
+        const timer = setTimeout(() => {
+          recoveryWrite.current = recoveryWrite.current.then(async () => {
+            if (!current() || saveInFlightRef.current) return
+            try {
+              const result = await Promise.resolve(remote.saveRecoveryDraft(sessionId, {
+                book: target.book, chapter: data.session.chapter, chapterSessionId: sessionKey,
+                text: draftState.text, expectedVersion: draftState.version, expectedDraftHash: draftState.hash,
+                previousHash: target.recoveryHash ?? null,
+              })).then(unwrap)
+              if (!result?.ok || !result.hash) throw new Error(result?.message || '无法保存恢复副本')
+              target.recoveryHash = result.hash
+              if (current() && !saveInFlightRef.current) setSaveState({ phase: 'backup', message: '已留恢复副本，尚未保存正式草稿。' })
+            } catch (error) {
+              if (current() && !saveInFlightRef.current) setSaveState({ phase: 'error', message: '恢复副本未写入，请手动保存。' + error.message })
+            }
+          })
+        }, 1200)
+        return () => clearTimeout(timer)
+      }, [remote, sessionId, sessionKey, draftState, data?.session?.chapter])
+
       const saveDraft = React.useCallback(async function () {
         if (!remote || !data || !data.session || typeof remote.saveDraft !== 'function') return false
         // 按钮与 Ctrl+S 共用同一个互斥口：两次保存不能并行，否则版本号会互相踩。
-        if (saveInFlightRef.current) return false
+        if (saveInFlightRef.current || data.session.readOnly || !draftState.loaded) return false
         if (!draftState.dirty) { setSaveState({ phase: 'idle', message: '没有未保存的修改' }); return false }
         saveInFlightRef.current = true
         const target = { book: data.book ?? null, sessionId: data.session.id }
         const submittedSeq = editVersionRef.current
         setSaveState({ phase: 'saving', message: '' })
         try {
+          await recoveryWrite.current
           const result = await Promise.resolve(remote.saveDraft(sessionId, {
-            chapterSessionId: data.session.id,
+            recoveryHash: draftTargetRef.current.recoveryHash ?? null,
+            chapterSessionId: data.session.id, book: data.book, chapter: data.session.chapter,
             text: draftState.text,
             expectedVersion: draftState.version,
             expectedDraftHash: draftState.hash,
           })).then(unwrap)
-          if (!result || result.ok === false) {
+          if (!result || result.ok === false || !result.draft?.version) {
             const message = result?.message || result?.code || '保存失败'
             setSaveState({ phase: 'error', message: result && result.code === 'draft-conflict' ? '远端草稿已更新；本地未保存，先复制或点「重新载入」。' : message })
             return false
@@ -869,21 +919,22 @@ window.__ModuleLoader__.load({
           // 保存期间切了书/章：结果照实告诉作者，但不要把回包写进当前编辑器。
           if (draftTargetRef.current.book !== target.book || draftTargetRef.current.sessionId !== target.sessionId) {
             setSaveState({ phase: 'saved', message: '已保存；但期间切换了作品/章节，界面保持不变。' })
-            return true
+            return false
           }
           const stillDirty = editVersionRef.current !== submittedSeq
+          dirtyRef.current = stillDirty
           setDraftState((prev) => ({
             ...prev,
             version: result.draft?.version ?? prev.version,
             hash: result.draft?.hash ?? prev.hash,
-            chars: result.draft?.chars ?? prev.chars,
+            chars: stillDirty ? prev.chars : (result.draft?.chars ?? prev.chars),
+            recovery: null,
             dirty: stillDirty,
             loaded: true,
           }))
           setSaveState({ phase: 'saved', message: stillDirty ? '已保存提交版本；之后的新输入还没保存。' : '已保存 v' + (result.draft?.version ?? '?') })
-          if (!stillDirty) setExitArm(false)
-          await load()
-          return true
+          if (!stillDirty) await load()
+          return !dirtyRef.current && editVersionRef.current === submittedSeq
         } catch (error) {
           setSaveState({ phase: 'error', message: String(error?.message ?? error) })
           return false
@@ -892,49 +943,50 @@ window.__ModuleLoader__.load({
         }
       }, [remote, sessionId, data, draftState, loadDraft, load])
 
-      /** 真的切书：先清编辑器与草稿归属，再取新书快照。 */
-      const performBookSwitch = React.useCallback(function (nextBook) {
-        if (!nextBook) return
+      // 所有更换编辑目标的操作都经同一个确认入口。保存后有新输入时不离开。
+      function requestChange(label, run) {
+        if (saveInFlightRef.current) return
+        if (dirtyRef.current) { setPendingBook({ label, run }); return }
+        run(false)
+      }
+      function requestBookSwitch(nextBook) {
+        if (!nextBook || nextBook === bookRef.current) return
+        requestChange('切到「' + nextBook + '」', discard => load(nextBook, {}, discard))
+      }
+      async function saveAndSwitchBook() {
+        if (!pendingBook || !(await saveDraft())) return
         setPendingBook(null)
-        editVersionRef.current = 0
-        draftTargetRef.current = { book: nextBook, sessionId: null }
-        setDraftState({ text: '', version: 0, hash: null, chars: 0, loaded: false, dirty: false })
-        setSaveState({ phase: 'idle', message: '' })
-        setExitArm(false)
-        setBook(nextBook)
-        load(nextBook)
-      }, [load])
+        pendingBook.run(false)
+      }
+      function discardAndSwitchBook() {
+        if (!pendingBook || saveInFlightRef.current) return
+        setPendingBook(null)
+        pendingBook.run(true)
+      }
+      function openChapter(item) {
+        const chapter = Number(item.chapter)
+        requestChange('切到第 ' + chapter + ' 章', discard => {
+          if (item.hasBody && ['completed', 'aborted'].includes(item.state)) {
+            return load(data.book, { bodyChapter: chapter }, discard)
+          }
+          if (item.sessionId) return load(data.book, { chapterSessionId: item.sessionId, chapter }, discard)
+          if (item.state === 'completed') return load(data.book, { bodyChapter: chapter }, discard)
+          return startChapterFromDesk(data.book, chapter, null, discard)
+        })
+      }
 
-      /** 切书入口：有未保存正文时先停住，让作者选保存还是丢弃。 */
-      const requestBookSwitch = React.useCallback(function (nextBook) {
-        const currentBook = book || (data && data.book) || ''
-        if (!nextBook || nextBook === currentBook) return
-        if (draftState.dirty) { setPendingBook(nextBook); return }
-        performBookSwitch(nextBook)
-      }, [book, data, draftState.dirty, performBookSwitch])
-
-      const saveAndSwitchBook = React.useCallback(async function () {
-        const target = pendingBook
-        if (!target) return
-        const ok = await saveDraft()
-        if (!ok) return
-        performBookSwitch(target)
-      }, [pendingBook, saveDraft, performBookSwitch])
-
-      const discardAndSwitchBook = React.useCallback(function () {
-        if (!pendingBook) return
-        performBookSwitch(pendingBook)
-      }, [pendingBook, performBookSwitch])
-
-      const startChapterFromDesk = React.useCallback(async function (bookName, chapterNo) {
+      const startChapterFromDesk = React.useCallback(async function (bookName, chapterNo, revisionOf = null, discard = false) {
         if (!remote || typeof remote.startChapter !== 'function' || !bookName || !chapterNo) {
           setSaveState({ phase: 'error', message: '宿主还没加载开章接口；刷新或重启 DSH 后再试。' })
           return
         }
+        const seq = editVersionRef.current
+        const requestId = ++requestRef.current
         setStartPhase('starting')
         setSaveState({ phase: 'idle', message: '' })
         try {
-          const result = await Promise.resolve(remote.startChapter(sessionId, { book: bookName, chapter: chapterNo })).then(unwrap)
+          const result = await Promise.resolve(remote.startChapter(sessionId, { book: bookName, chapter: chapterNo, revisionOf })).then(unwrap)
+          if (requestRef.current !== requestId) return
           if (!result || result.ok === false) {
             setSaveState({ phase: 'error', message: result?.message || result?.code || '开章失败' })
             setStartPhase('idle')
@@ -942,9 +994,11 @@ window.__ModuleLoader__.load({
           }
           setSaveState({ phase: 'saved', message: '第 ' + chapterNo + ' 章已装配。' })
           setStartPhase('idle')
-          await load()
+          const next = result.session?.id ? { chapterSessionId: result.session.id, chapter: chapterNo } : {}
+          await load(bookName, next, discard && seq === editVersionRef.current)
         } catch (error) {
-          setSaveState({ phase: 'error', message: String(error?.message ?? error) })
+          if (requestId === requestRef.current) setSaveState({ phase: 'error', message: String(error?.message ?? error) })
+        } finally {
           setStartPhase('idle')
         }
       }, [remote, sessionId, load])
@@ -954,7 +1008,7 @@ window.__ModuleLoader__.load({
         let alive = true
         const chapter = data.session && data.session.chapter ? data.session.chapter : null
         Promise.all([
-          Promise.resolve(remote.getDecisions(sessionId, { book: data.book, chapter })).then(unwrap).catch(() => null),
+          Promise.resolve(remote.getDecisions(sessionId, { book: data.book, chapter, ...decisionTarget(data.session) })).then(unwrap).catch(() => null),
           Promise.resolve(remote.getMemory(sessionId, { book: data.book, chapter })).then(unwrap).catch(() => null),
         ]).then(function ([decisions, memory]) {
           if (alive) setStoryData({ decisions, memory })
@@ -1064,9 +1118,12 @@ window.__ModuleLoader__.load({
         { id: 'close', label: '事务收尾', done: !!(session && session.state === 'completed') },
       ]
 
+      function decisionTarget(session) {
+        return session?.readOnly ? { readOnly: true } : { chapterSessionId: session?.id ?? null }
+      }
       const reloadBeat = React.useCallback(async function () {
         if (!remote || !data || !data.book) return
-        const decisions = await Promise.resolve(remote.getDecisions(sessionId, { book: data.book, chapter: session ? session.chapter : null })).then(unwrap).catch(() => null)
+        const decisions = await Promise.resolve(remote.getDecisions(sessionId, { book: data.book, chapter: session ? session.chapter : null, ...decisionTarget(session) })).then(unwrap).catch(() => null)
         if (decisions) setStoryData((prev) => ({ ...(prev || {}), decisions }))
       }, [remote, sessionId, data, session])
 
@@ -1598,11 +1655,13 @@ window.__ModuleLoader__.load({
       }, [remote, sessionId, data, session])
 
       const decideFromBeat = React.useCallback(async function (proposal, action, option) {
-        if (!remote || !proposal || !session) return
+        if (!remote || !proposal || !session || session.readOnly) return
+        if (proposal.chapterSessionId !== session.id) { setBeatMessage('章节已变化，请刷新提案。'); return }
         setBeatMessage(action === 'reject' ? '正在拒绝…' : '正在记录选择…')
         try {
           const result = await Promise.resolve(remote.decide(sessionId, {
-            chapterSessionId: session.id, proposalId: proposal.id, action,
+            chapterSessionId: proposal.chapterSessionId, proposalId: proposal.id, action,
+            sessionRevision: proposal.sessionRevision, chapter: proposal.chapter, book: proposal.book,
             option: option || '',
           })).then(unwrap)
           if (!result || result.ok === false) { setBeatMessage(result?.message || result?.code || '拍板失败'); return }
@@ -1675,16 +1734,20 @@ window.__ModuleLoader__.load({
       const loadWorkSettings = React.useCallback(async function () {
         if (!remote || typeof remote.getSettings !== 'function') return
         try {
-          const value = await Promise.resolve(remote.getSettings(sessionId, { book: data && data.book ? data.book : null })).then(unwrap)
+          const request = ++settingsRequest.current
+          const target = bookRef.current
+          const value = await Promise.resolve(remote.getSettings(sessionId, { book: target })).then(unwrap)
+          if (request !== settingsRequest.current || target !== bookRef.current) return
+          if (!value || value.ok === false) throw new Error(value?.message || '读取设置失败')
           setWorkSettings(value)
         } catch (error) {
           setWorkMessage(String(error?.message ?? error))
         }
-      }, [remote, sessionId, data])
+      }, [remote, sessionId])
 
       React.useEffect(function () {
-        if (section === 'data' && !workSettings) loadWorkSettings()
-      }, [section, workSettings, loadWorkSettings])
+        if (section === 'data' && data) loadWorkSettings()
+      }, [section, data?.book, loadWorkSettings])
 
       const toggleMaster = React.useCallback(async function () {
         if (!remote || typeof remote.setMaster !== 'function') { setWorkMessage('宿主没有总开关接口'); return }
@@ -1708,7 +1771,8 @@ window.__ModuleLoader__.load({
         if (!target) { setWorkMessage('先选一本作品再切换模式。'); return }
         setWorkBusy(true)
         try {
-          await Promise.resolve(remote.setMode(sessionId, { book: target, mode })).then(unwrap)
+          const result = await Promise.resolve(remote.setMode(sessionId, { book: target, mode, expectedRevision: workSettings?.project?.revision ?? null })).then(unwrap)
+          if (!result || result.ok === false) throw new Error(result?.message || '切换模式失败')
           setWorkMessage('「' + target + '」已切到' + (mode === 'fanfic' ? '同人' : '原创') + '模式。')
           await loadWorkSettings()
           await load()
@@ -1717,26 +1781,29 @@ window.__ModuleLoader__.load({
         } finally {
           setWorkBusy(false)
         }
-      }, [remote, sessionId, data, loadWorkSettings, load])
+      }, [remote, sessionId, data, workSettings, loadWorkSettings, load])
 
-      const createBookNow = React.useCallback(async function () {
+      function createBookNow() {
         if (!remote || typeof remote.createBook !== 'function') { setWorkMessage('宿主没有建书接口'); return }
         const name = newBookName.trim()
-        if (!name) return
-        setWorkBusy(true)
-        try {
-          await Promise.resolve(remote.createBook(sessionId, { book: name })).then(unwrap)
-          setWorkMessage('已新建作品「' + name + '」，账本与项目设置已就位。')
-          setNewBookName('')
-          setBook(name)
-          await load(name)
-          await loadWorkSettings()
-        } catch (error) {
-          setWorkMessage(String(error?.message ?? error))
-        } finally {
-          setWorkBusy(false)
-        }
-      }, [remote, sessionId, newBookName, load, loadWorkSettings])
+        if (!name || workBusy) return
+        requestChange('新建「' + name + '」', async discard => {
+          setWorkBusy(true)
+          const version = editVersionRef.current
+          const sourceBook = bookRef.current
+          try {
+            const result = await Promise.resolve(remote.createBook(sessionId, { book: name })).then(unwrap)
+            if (!result || result.ok === false) throw new Error(result?.message || result?.code || '创建作品失败')
+            setWorkMessage('已新建作品「' + name + '」，账本与项目设置已就位。')
+            setNewBookName('')
+            if (bookRef.current === sourceBook) await load(name, {}, discard && version === editVersionRef.current)
+          } catch (error) {
+            setWorkMessage(String(error?.message ?? error))
+          } finally {
+            setWorkBusy(false)
+          }
+        })
+      }
 
       /** 导入面板：风格工作室与同人共用，只有目标命令不同。 */
       function importPanel(kind) {
@@ -1792,7 +1859,7 @@ window.__ModuleLoader__.load({
             h('div', { style: { display: 'flex', gap: 6 } },
               ['original', 'fanfic'].map(function (mode) {
                 return h('button', {
-                  key: mode, type: 'button', className: 'nk-btn' + (projectMode === mode ? ' primary' : ''), disabled: workBusy,
+                  key: mode, type: 'button', className: 'nk-btn' + (projectMode === mode ? ' primary' : ''), disabled: workBusy || !workSettings?.project,
                   onClick: function () { chooseMode(mode) },
                 }, mode === 'original' ? '原创' : '同人')
               }))),
@@ -3399,7 +3466,7 @@ window.__ModuleLoader__.load({
             h('div', { className: 'nk-card-head' },
               h('div', { className: 'nk-card-title' }, title),
               meta ? h('span', { className: 'nk-meta' }, meta) : null),
-            children)
+            ...children)
         }
         const kv = function (key, value, color) {
           return h('div', { className: 'nk-kv' },
@@ -3518,8 +3585,8 @@ window.__ModuleLoader__.load({
           pageHead('资料与设置', '来源库、本章依据、操作日志，以及总开关与模式。',
             h('button', { type: 'button', className: 'nk-btn', onClick: previewContextNow }, previewData ? '重新预览依据' : '预览依据')),
           h('div', { className: 'nk-wb-grid' },
-            h('div', { className: 'nk-wb-col' }, left),
-            h('div', { className: 'nk-wb-col nk-wb-aside' }, right)))
+            h('div', { className: 'nk-wb-col' }, ...left),
+            h('div', { className: 'nk-wb-col nk-wb-aside' }, ...right)))
       }
 
       // 竖栏红点：有事要处理时才亮，不堆计数文字。
@@ -3590,6 +3657,23 @@ window.__ModuleLoader__.load({
                 '点击左侧分页不会自动建书，也不会借用旧五件账本。' + '\n' +
                 '建书或继承导入后，本页才会显示对应功能。')))))
 
+      function draftComparison() {
+        if (typeof draftState.original !== 'string') return null
+        const before = draftState.original.split('\n')
+        const after = draftState.text.split('\n')
+        let first = 0
+        while (first < before.length && before[first] === after[first]) first++
+        let tail = 0
+        while (Math.min(before.length, after.length) - tail > first &&
+            before[before.length - tail - 1] === after[after.length - tail - 1]) tail++
+        if (first === before.length && first === after.length) return h('small', null, '修订稿与原文相同')
+        const diff = (label, rows) => h('div', null, h('b', null, label),
+          h('pre', { style: { whiteSpace: 'pre-wrap' } }, rows.slice(first, rows.length - tail).join('\n') || '（空）'))
+        return h('details', { style: { maxHeight: '36%', overflow: 'auto' } },
+          h('summary', null, '查看修订差异 · 从第 ' + (first + 1) + ' 行起'),
+          diff('原文', before), diff('当前稿', after))
+      }
+
       const pageView = section === 'chapter' ? h('div', { style: { display: 'flex', gap: 0, flex: 1, minHeight: 0 } },
           h('div', { style: { width: 200, flexShrink: 0, borderRight: '1px solid ' + c.border, padding: '14px 10px', overflowY: 'auto' } },
             h('div', { className: 'nk-card-title', style: { padding: '0 4px 8px' } }, '章节'),
@@ -3600,7 +3684,7 @@ window.__ModuleLoader__.load({
                     key: item.chapter, type: 'button',
                     className: 'nk-rowbtn' + (active ? ' active' : ''),
                     style: { borderRadius: 8, borderBottom: 0, padding: '8px 10px' },
-                    onClick: function () { startChapterFromDesk(data && data.book, Number(item.chapter)) },
+                    onClick: function () { openChapter(item) },
                   },
                   h('span', { className: 'nk-rowbtn-title' }, '第 ' + item.chapter + ' 章'),
                   h('span', { className: 'nk-meta' }, item.chars ? item.chars + ' 字' : ''))
@@ -3611,17 +3695,21 @@ window.__ModuleLoader__.load({
               onClick: function () { setSection('desk') },
             }, '回书桌开新章')),
           h('div', { style: { flex: 1, minWidth: 0, padding: '10px 14px', display: 'flex', flexDirection: 'column', minHeight: 0 } },
-            pageHead('正文', '这一章的完整草稿；保存后先前的检查结果作废，检查通过再收尾。'),
+            pageHead('正文', session?.readOnly ? '只读原文。选择修订后会另建草稿，收尾时才会替换正文。' : '保存后旧检查作废，检查通过再收尾。'),
             h('div', { style: { display: 'flex', alignItems: 'center', gap: 8, marginBottom: 6 } },
-              h('span', { style: faint }, draft ? `正文 v${draft.version} · ${draftState.loaded ? draftState.chars : (draft.chars ?? '?')} 字` : '还没有正文草稿'),
-              h('span', { style: { color: draftState.dirty ? c.error : c.faint, fontSize: 11 } }, draftState.dirty ? '未保存' : (draftState.loaded ? '已保存' : '')),
+              h('span', { style: faint }, session?.readOnly ? '只读 · ' + draftState.chars + ' 字' : draft ? `正文 v${draft.version} · ${draftState.loaded ? draftState.chars : (draft.chars ?? '?')} 字` : '还没有正文草稿'),
+              h('span', { style: { color: draftState.dirty ? c.error : c.faint, fontSize: 11 } }, draftState.dirty ? '未保存' : (draftState.loaded && !session?.readOnly && saveState.phase !== 'error' ? '已保存' : '')),
               h('span', { style: { marginLeft: 'auto', color: saveState.phase === 'error' ? c.error : c.sub, fontSize: 11 } }, saveState.message),
               h('button', {
                 type: 'button',
-                onClick: function () { if (session) loadDraft(session) },
+                disabled: !session || saveState.phase === 'saving',
+                onClick: function () { if (session) requestChange('重新载入', discard => loadDraft(session, discard)) },
                 style: { appearance: 'none', border: '1px solid ' + c.border, background: 'transparent', color: c.sub, borderRadius: 6, padding: '3px 8px', fontSize: 11, cursor: session ? 'pointer' : 'default', fontFamily: 'inherit' },
               }, '重新载入'),
-              h('button', {
+              session?.readOnly ? h('button', {
+                type: 'button', className: 'nk-btn primary', disabled: !draftState.loaded || !draftState.hash || startPhase === 'starting',
+                onClick: function () { startChapterFromDesk(data.book, session.chapter, draftState.hash) },
+              }, '修订本章') : h('button', {
                 type: 'button',
                 disabled: !draftState.dirty || !session || saveState.phase === 'saving',
                 onClick: function () { saveDraft() },
@@ -3631,13 +3719,34 @@ window.__ModuleLoader__.load({
                   borderRadius: 6, padding: '3px 10px', fontSize: 11.5, cursor: draftState.dirty && session ? 'pointer' : 'default', fontFamily: 'inherit',
                 },
               }, saveState.phase === 'saving' ? '保存中…' : '保存草稿（Ctrl S）')),
+            draftState.recovery ? h('details', { style: { maxHeight: '36%', overflow: 'auto' } },
+              h('summary', null, '发现未保存的恢复副本 · ' + draftState.recovery.at),
+              h('pre', { style: { whiteSpace: 'pre-wrap' } }, draftState.recovery.text),
+              h('button', {
+                type: 'button', className: 'nk-btn', disabled: draftState.dirty,
+                onClick: function () {
+                  const text = draftState.recovery.text
+                  editVersionRef.current++
+                  dirtyRef.current = true
+                  setDraftState(prev => ({ ...prev, text, chars: [...text].length, recovery: null, dirty: true }))
+                },
+              }, '载入副本，暂不保存')) : null,
+            draftComparison(),
             typeof remote.getDraft === 'function'
               ? h('textarea', {
                   ref: draftRef,
-                  value: draftState.loaded ? draftState.text : (draft && draft.text ? draft.text : ''),
+                  readOnly: !session || !draftState.loaded || session.readOnly || ['committing', 'completed', 'aborted'].includes(session.state),
+                  value: draftState.loaded ? draftState.text : '',
                   placeholder: '在这里写本章正文；保存后旧检查作废。',
                   spellCheck: false,
-                  onChange: function (event) { editVersionRef.current += 1; setDraftState((prev) => ({ ...prev, text: event.target.value, dirty: true, loaded: true })) },
+                  onChange: function (event) {
+                    if (event.target.readOnly) return
+                    const text = event.target.value
+                    editVersionRef.current++
+                    dirtyRef.current = true
+                    setSaveState(prev => prev.phase === 'saving' ? prev : { phase: 'idle', message: '' })
+                    setDraftState(prev => ({ ...prev, text, chars: [...text].length, dirty: true }))
+                  },
                   onKeyDown: function (event) {
                     if ((event.ctrlKey || event.metaKey) && String(event.key).toLowerCase() === 's') {
                       event.preventDefault()
@@ -3756,7 +3865,7 @@ window.__ModuleLoader__.load({
               h('div', { style: { display: 'flex', alignItems: 'center', gap: 10, minWidth: 0 } },
                 h('div', { className: 'nk-wb-title' }, (data && data.book) || '小说工作台'),
                 data && data.session
-                  ? h('span', { className: 'nk-wb-status' }, h('b', null, '第 ' + data.session.chapter + ' 章'), h('span', null, '·'), h('span', null, stateLabel(data.session.state)))
+                  ? h('span', { className: 'nk-wb-status' }, h('b', null, '第 ' + data.session.chapter + ' 章'), h('span', null, '·'), h('span', null, data.session.readOnly ? '只读' : stateLabel(data.session.state)))
                   : h('span', { className: 'nk-wb-status' }, '无活动会话'))),
             h('div', { className: 'nk-wb-head-actions' },
               h('div', { className: 'nk-chipline', title: '底色', style: { flexShrink: 0 } },
@@ -3782,15 +3891,15 @@ window.__ModuleLoader__.load({
           pendingBook
             ? h('div', { className: 'nk-warnbar' },
                 h('span', { className: 'nk-warnbar-text' },
-                  '「' + ((book || (data && data.book)) || '当前作品') + '」还有未保存的正文；切到「' + pendingBook + '」前先决定怎么处理。'),
+                  '「' + (book || '当前作品') + '」还有未保存的正文。' + pendingBook.label + '前先决定怎么处理。'),
                 h('div', { className: 'nk-warnbar-actions' },
                   h('button', {
                     type: 'button', className: 'nk-btn primary',
                     disabled: saveState.phase === 'saving',
                     onClick: function () { saveAndSwitchBook() },
                   }, saveState.phase === 'saving' ? '保存中…' : '保存并切换'),
-                  h('button', { type: 'button', className: 'nk-btn', onClick: function () { discardAndSwitchBook() } }, '丢弃并切换'),
-                  h('button', { type: 'button', className: 'nk-btn', onClick: function () { setPendingBook(null) } }, '取消')))
+                  h('button', { type: 'button', className: 'nk-btn', disabled: saveState.phase === 'saving', onClick: function () { discardAndSwitchBook() } }, '丢弃并切换'),
+                  h('button', { type: 'button', className: 'nk-btn', disabled: saveState.phase === 'saving', onClick: function () { setPendingBook(null) } }, '取消')))
             : null,
           !state.data && state.phase === 'loading'
             ? h('div', { className: 'nk-wb-body' },
