@@ -9,6 +9,10 @@ import path from 'node:path'
 import { planChapter, decideProposal, startChapter, writeChapter, finishChapter, queryChapter } from '../lib/engine/chapter.js'
 import { collectSnapshot } from '../lib/host/snapshot.js'
 
+if (!process.argv[2] && process.env.DSH_NOVEL_KIT_REAL_TESTS !== '1') {
+  console.log('SKIP 真实验收：未显式启用真实数据测试')
+  process.exit(2)
+}
 const source = process.argv[2] ?? 'D:\\斗罗大陆'
 const book = process.argv[3] ?? '斗罗：开局炸毁冰火两仪眼'
 if (!existsSync(source) || !existsSync(path.join(source, '.dsh-novel-beat', book, 'book.json'))) {

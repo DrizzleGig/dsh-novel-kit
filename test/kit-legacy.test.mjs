@@ -45,7 +45,7 @@ test('migrateKitBook：复制 beat/fade/正文，settings 写 bookId，源不变
   await writeProjectSettings(root, '旧书', { mode: 'original' })
   const beatFile = path.join(root, '.dsh-novel-beat', '旧书', 'book.json')
   const before = sha256(readFileSync(beatFile, 'utf8'))
-  const result = await migrateKitBook({ root, book: '旧书' })
+  const result = await migrateKitBook({ root, book: '旧书', publicBody: ['第1章_开端.md'] })
   assert.equal(result.ok, true)
   assert.equal(await isKitLegacyBook({ root, book: '旧书' }), true)
   assert.equal(sha256(readFileSync(beatFile, 'utf8')), before, '源账本不被修改')

@@ -2,7 +2,7 @@
 //
 // 用法：
 //   node scripts/kit-v2-import.mjs preview --root "D:\某工作区"
-//   node scripts/kit-v2-import.mjs apply --root "D:\某工作区" --book "斗罗" [--voice "斗罗"] [--fanfic "douluo"] [--mode fanfic] [--replace]
+//   node scripts/kit-v2-import.mjs apply --root "D:\某工作区" --book "斗罗" [--voice "斗罗"] [--fanfic "douluo"] [--mode fanfic] [--body "第1章.md"] [--replace]
 //
 // 只写 .dsh-novel-kit/ 与 正文/<bookId>/；五件源目录只读。
 import path from 'node:path'
@@ -28,7 +28,8 @@ function parse(argv) {
       const key = token.slice(2)
       const value = rest[i + 1]
       if (value === undefined || value.startsWith('--')) throw new Error(`参数 ${token} 缺少值`)
-      out[key] = value
+      if (key === 'body') (out.publicBody ??= []).push(value)
+      else out[key] = value
       i += 1
       continue
     }
@@ -57,6 +58,7 @@ async function main() {
       replace: args.replace === true,
       operationId: args['operation-id'] ?? null,
       sources: {
+        publicBody: args.publicBody,
         voice: args.voice ?? null,
         fanfic: args.fanfic ?? null,
       },
@@ -72,7 +74,7 @@ async function main() {
   }
   if (args.action === 'migrate') {
     if (!args.book) throw new Error('migrate 必须给 --book <书名>')
-    const result = await migrateKitBook({ root, book: args.book, replace: args.replace === true })
+    const result = await migrateKitBook({ root, publicBody: args.publicBody, book: args.book, replace: args.replace === true })
     console.log(JSON.stringify(result, null, 2))
     return
   }

@@ -7,6 +7,8 @@
 
 ## 0. 自检（默认不发布）
 
+从 0.7.6 开始，默认仅使用合成数据。经作者明确安排真实验收后，设置环境变量 `DSH_NOVEL_KIT_REAL_TESTS=1` 可启用四项本机只读测试和真实账本副本验收。单独运行 `npm run acceptance:real -- <书目录> <书名>` 时，显式传入的目录仅用于该次验收。真实宿主与 GUI 验收按作者排期执行，未执行时须在发布说明里标明。
+
 ```powershell
 cd D:\Novel-gate\dsh-novel-kit
 node scripts\publish.mjs              # 只自检；任何一项失败就拒发
@@ -22,7 +24,7 @@ node scripts\publish.mjs --publish    # 自检全绿才真正发布
 | 测试 | `node --test` 全过 |
 | 合成验收 | `npm run acceptance`（19 项行为） |
 | 加载链 | `npm run acceptance:load`（8 项，锁「重启后整包消失」） |
-| 真实验收 | `npm run acceptance:real`（复制账本跑一章，缺账本时跳过不阻塞） |
+| 真实验收 | `npm run acceptance:real`（复制账本跑一章，未启用或缺账本时跳过不阻塞） |
 | 工作区 | `git status` 为空；同名 tag 会提示 |
 | 打包清单 | `npm pack --dry-run` 必需文件齐全（0.5.2 实测 76 文件，不含开发截图） |
 

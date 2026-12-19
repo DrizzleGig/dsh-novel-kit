@@ -63,7 +63,8 @@ test('previewLegacy：只读列出 beat/fade/fanfic/正文，不创建 kit 原�
   assert.ok(douluo)
   assert.equal(douluo.beat.schemaVersion, 3)
   assert.equal(douluo.fade.cards, 1)
-  assert.equal(douluo.body, 1)
+  assert.equal(douluo.body, 0)
+  assert.deepEqual(preview.publicBody, ['第1章_开端.md'])
   const fanfic = preview.items.find((item) => item.book === 'douluo')
   assert.ok(fanfic)
   assert.equal(fanfic.hasFanfic, true)
@@ -109,14 +110,25 @@ test('importLegacyBook：原文不变但 fanfic canon 变化时拒绝复用旧�
   writeJson(path.join(root, '.dsh-novel-fanfic', 'douluo', 'canon', 'facts.json'), [
     { id: 'f1', subject: '唐三', predicate: '身份', value: '学员', status: 'confirmed' },
   ])
-  await importLegacyBook({ root, book: '斗罗', mode: 'fanfic', sources: { fanfic: 'douluo' } })
+  const sources = { fanfic: 'douluo', publicBody: ['第1章_开端.md'] }
+  const first = await importLegacyBook({ root, book: '斗罗', mode: 'fanfic', sources })
+  const manuscript = path.join(bodyDir(root, first.bookId), '第1章_开端.md')
+  writeFileSync(manuscript, '作者修订稿')
+  const snapshots = [
+    manuscript,
+    path.join(root, '.dsh-novel-kit', 'projects', '斗罗', 'settings.json'),
+    path.join(root, '.dsh-novel-kit', 'decisions', first.bookId, 'ledger.json'),
+    path.join(root, '.dsh-novel-kit', 'memory', first.bookId, 'memory.json'),
+    path.join(root, '.dsh-novel-kit', 'canon', '斗罗', first.canon.sourceId, 'world.json'),
+  ].map(file => [file, readFileSync(file)])
   writeJson(path.join(root, '.dsh-novel-fanfic', 'douluo', 'canon', 'facts.json'), [
     { id: 'f1', subject: '唐三', predicate: '身份', value: '史莱克学员', status: 'confirmed' },
   ])
   await assert.rejects(
-    () => importLegacyBook({ root, book: '斗罗', mode: 'fanfic', replace: true, sources: { fanfic: 'douluo' } }),
+    () => importLegacyBook({ root, book: '斗罗', mode: 'fanfic', replace: true, sources }),
     /投影已变化/,
   )
+  for (const [file, bytes] of snapshots) assert.deepEqual(readFileSync(file), bytes, file)
 })
 
 test('importLegacyBook：复用 fanfic 的章节 index，不依赖 kit 通用分章', async () => {
@@ -189,7 +201,7 @@ test('importLegacyBook：复制到原生、写 manifest、源文件字节不变�
   const fadeFile = path.join(root, '.dsh-novel-fade', '斗罗', 'memory.json')
   const before = { beat: sha256(readFileSync(beatFile, 'utf8')), fade: sha256(readFileSync(fadeFile, 'utf8')) }
 
-  const result = await importLegacyBook({ root, book: '斗罗', sources: { voice: '斗罗', fanfic: 'douluo' } })
+  const result = await importLegacyBook({ root, book: '斗罗', sources: { publicBody: ['第1章_开端.md'], voice: '斗罗', fanfic: 'douluo' } })
   assert.equal(result.ok, true)
   assert.equal(result.imported.decisions, 1)
   assert.equal(result.imported.cards, 1)

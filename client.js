@@ -517,17 +517,18 @@ window.__ModuleLoader__.load({
     // ── 继承导入（资料页）：只读扫描五件/kit 0.5 数据，显式复制到 kit 原生 ──
     function LegacyImportCard(props) {
       const { remote, sessionId, book, onDone } = props
-      const [state, setState] = React.useState({ busy: false, preview: null, result: null, message: '', voicePick: '', fanficPick: '' })
+      const [state, setState] = React.useState({ busy: false, preview: null, result: null, message: '', voicePick: '', fanficPick: '', publicBody: {} })
       if (!remote || !sessionId) return null
       const run = async function (fn) {
-        setState(function (prev) { return { ...prev, busy: true, message: '' } })
+        setState(function (prev) { return { ...prev, busy: true, result: null, message: '' } })
         try {
-          const value = await Promise.resolve(fn()).then(function (result) {
+          const value = await Promise.resolve(fn()).then(function (rpc) {
+            const result = rpc && typeof rpc === 'object' && 'value' in rpc ? unwrap(rpc) : rpc
             if (result && result.ok === false && result.code) throw new Error(result.message || result.code)
             return result
           })
           setState(function (prev) {
-            const next = { ...prev, busy: false, ...(value && value.items ? { preview: value, voicePick: '', fanficPick: '' } : {}), ...(value && value.ok ? { result: value } : {}), message: '' }
+            const next = { ...prev, busy: false, ...(value && value.items ? { preview: value, voicePick: '', fanficPick: '', publicBody: {} } : {}), ...(value && value.ok ? { result: value } : {}), message: '' }
             return next
           })
           if (value && value.ok && onDone) onDone()
@@ -537,13 +538,15 @@ window.__ModuleLoader__.load({
       }
       const scan = function () { return run(function () { return remote.previewLegacy(sessionId) }) }
       const importOne = function (item) {
-        const found = state.preview && state.preview.found ? state.preview.found : {}
-        const voice = state.voicePick || (Array.isArray(found.voice) && found.voice.length === 1 ? found.voice[0] : null)
-        const fanfic = state.fanficPick || (Array.isArray(found.fanfic) && found.fanfic.length === 1 ? found.fanfic[0] : null)
-        return run(function () { return remote.importLegacy(sessionId, { book: item.book, voice: voice, fanfic: fanfic }) })
+        const voice = state.voicePick || null
+        const fanfic = state.fanficPick || null
+        const publicBody = Object.hasOwn(state.publicBody ?? {}, item.book) ? state.publicBody[item.book] : []
+        return run(function () { return remote.importLegacy(sessionId, {
+          book: item.book, voice, fanfic, mode: fanfic ? 'fanfic' : 'original', publicBody,
+        }) })
       }
       const migrate = function (item) {
-        return run(function () { return remote.migrateKitLegacy(sessionId, { book: item.book }) })
+        return run(function () { return remote.migrateKitLegacy(sessionId, { book: item.book, publicBody: Object.hasOwn(state.publicBody, item.book) ? state.publicBody[item.book] : [] }) })
       }
       const items = state.preview && Array.isArray(state.preview.items) ? state.preview.items : []
       const found = state.preview && state.preview.found ? state.preview.found : {}
@@ -565,17 +568,20 @@ window.__ModuleLoader__.load({
         (state.preview && ((found.voice && found.voice.length) || (found.fanfic && found.fanfic.length)))
           ? h('div', { style: { marginBottom: 8 } },
               (found.voice && found.voice.length) ? choices('voice 档案', found.voice, state.voicePick, function (value) { setState(function (prev) { return { ...prev, voicePick: value } }) }) : null,
-              (found.fanfic && found.fanfic.length) ? choices('fanfic 项目', found.fanfic, state.fanficPick, function (value) { setState(function (prev) { return { ...prev, fanficPick: value } }) }) : null)
+              (found.fanfic && found.fanfic.length) ? choices('同人项目（选中后以同人模式导入）', found.fanfic, state.fanficPick, function (value) { setState(function (prev) { return { ...prev, fanficPick: value } }) }) : null)
           : null,
         state.message ? h('div', { className: 'nk-tiny', style: { color: 'var(--dsw-alias-state-error-primary)' } }, state.message) : null,
         state.result
           ? h('div', { className: 'nk-tiny', style: { color: 'var(--dsw-alias-state-success-primary)' } },
-              '已导入《' + (state.result.book || book || '') + '》：正文 ' + ((state.result.imported && state.result.imported.body) || 0) + ' 章，决策 ' + ((state.result.imported && state.result.imported.decisions) || 0) + '，记忆卡 ' + ((state.result.imported && state.result.imported.cards) || 0) + '。')
+              '已导入《' + (state.result.book || book || '') + '》：正文 ' + ((state.result.imported && state.result.imported.body) || 0) + ' 章，决策 ' + ((state.result.imported && state.result.imported.decisions) || 0) + '，记忆卡 ' + ((state.result.imported && state.result.imported.cards) || 0) + '。',
+              (state.result.warnings || []).map(function (msg, i) { return h('div', { key: i, className: 'nk-tiny' }, msg) }))
           : null,
         items.length === 0
           ? inlineEmpty(state.preview ? '没有发现可继承的旧数据。' : '点「扫描旧数据」查看工作区里的五件/kit 0.5 数据。')
-          : items.slice(0, 12).map(function (item, index) {
+          : items.map(function (item, index) {
               const isKit = item.origin === 'kit-legacy-or-mixed'
+              const selected = Object.hasOwn(state.publicBody, item.book) ? state.publicBody[item.book] : []
+              const shared = state.preview.publicBody || []
               return h('div', { key: 'legacy-' + index + '-' + item.book, className: 'nk-kv', style: { alignItems: 'flex-start', flexDirection: 'column', gap: 3 } },
                 h('div', { style: { display: 'flex', width: '100%', gap: 6, alignItems: 'center' } },
                   h('span', { style: { fontSize: 12.5, fontWeight: 600 } }, item.book),
@@ -587,7 +593,19 @@ window.__ModuleLoader__.load({
                 h('div', { className: 'nk-tiny' },
                   'beat ' + (item.beat ? item.beat.decisions + ' 决策 / ' + item.beat.segments + ' 段' : '无') +
                   ' · fade ' + (item.fade ? item.fade.cards + ' 卡' : '无') +
-                  ' · 正文 ' + (item.body || 0) + ' 章' + (item.hasFanfic ? ' · 含同人项目' : '')))
+                  ' · 专属正文 ' + (item.body || 0) + ' 章' + (item.hasFanfic ? ' · 含同人项目' : '')),
+                shared.length > 0 ? h('details', null,
+                  h('summary', null, '从公共正文选择本书稿件（已选 ' + selected.length + '）'),
+                  shared.map(function (name) {
+                    return h('label', { key: name, style: { display: 'block' } },
+                      h('input', {
+                        type: 'checkbox', disabled: state.busy, checked: selected.includes(name),
+                        onChange: function (event) {
+                          const next = event.target.checked ? selected.concat(name) : selected.filter(f => f !== name)
+                          setState(prev => ({ ...prev, publicBody: { ...prev.publicBody, [item.book]: next } }))
+                        },
+                      }), name)
+                  })) : null)
             }))
     }
 
@@ -1318,9 +1336,9 @@ window.__ModuleLoader__.load({
         try {
           const preview = await Promise.resolve(remote.previewPersonaSnapshot(sessionId, { book: data.book, path })).then(unwrap)
           if (!preview || preview.ok === false) { setBeatMessage(preview?.message || preview?.code || '快照预览失败'); return }
-          setPersonaPreview(preview)
+          setPersonaPreview({ ...preview, book: data.book, path })
           setBeatMessage(preview.idempotent
-            ? '这个 persona revision 已导入过，no-op'
+            ? '这个人物快照已导入，无需重复操作'
             : '预览：新增 ' + preview.added.length + ' / 更新 ' + preview.updated.length + ' / 不变 ' + preview.unchanged.length)
         } catch (error) {
           setBeatMessage(String(error?.message ?? error))
@@ -1332,10 +1350,16 @@ window.__ModuleLoader__.load({
         const path = String(personaImportPath || '').trim()
         if (!path) { setBeatMessage('先填 persona 快照 JSON 的绝对路径'); return }
         try {
-          const result = await Promise.resolve(remote.importPersonaSnapshot(sessionId, { book: data.book, path })).then(unwrap)
+          if (personaPreview && (personaPreview.book !== data.book || personaPreview.path !== path)) {
+            setBeatMessage('请先预览当前作品的人物快照')
+            return
+          }
+          const result = await Promise.resolve(remote.importPersonaSnapshot(sessionId, {
+            book: data.book, path, expectedRevision: personaPreview?.revision ?? null, expectedHash: personaPreview?.hash ?? null,
+          })).then(unwrap)
           if (!result || result.ok === false) { setBeatMessage(result?.message || result?.code || '人物卡快照导入失败'); return }
           setBeatMessage(result.idempotent
-            ? '这个 persona revision 已导入过，no-op'
+            ? '这个人物快照已导入，无需重复操作'
             : '快照已导入：新增 ' + result.added.length + ' / 更新 ' + result.updated.length + '，待作者确认')
           const personas = await Promise.resolve(remote.getPersonas(sessionId, { book: data.book })).then(unwrap).catch(() => null)
           if (personas) setPersonaData(personas)
@@ -1343,7 +1367,7 @@ window.__ModuleLoader__.load({
         } catch (error) {
           setBeatMessage(String(error?.message ?? error))
         }
-      }, [remote, sessionId, data, personaImportPath])
+      }, [remote, sessionId, data, personaImportPath, personaPreview])
 
       const canonSourceId = (materialData && materialData.canon && materialData.canon.sourceId) ? materialData.canon.sourceId : ''
 
@@ -2746,7 +2770,7 @@ window.__ModuleLoader__.load({
                 personaPreview
                   ? h('div', { className: 'nk-meta', style: { marginTop: 4 } },
                       personaPreview.idempotent
-                        ? '该 revision 已导入'
+                        ? '该快照已导入'
                         : '待导入：新增 ' + personaPreview.added.length + ' / 更新 ' + personaPreview.updated.length + ' / 不变 ' + personaPreview.unchanged.length)
                   : null,
                 personas.length

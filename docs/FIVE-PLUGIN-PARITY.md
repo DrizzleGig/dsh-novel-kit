@@ -1,5 +1,18 @@
 # 六包能力对照与双向反馈台账
 
+## 0.7.6 章节与导入修复
+
+本轮只改 kit 的原生实现，五件不共享写入。下列范围以合成数据检查，未完成真实宿主或作者验收。写路径见 [COEXIST](COEXIST.md)。
+
+| 关联能力 | 本地调整 | 回归依据 |
+|---|---|---|
+| KIT-PARTIAL、KIT-NATIVE-MEMORY | 章节基线、草稿哈希、回执终态、记忆双版本和并发建书 | test/native-safety.test.mjs |
+| BEAT-V3 | 同章计划追加待办，作者凭据区分会话 | test/native-decisions.test.mjs、test/native-safety.test.mjs |
+| KIT-LEGACY-MIGRATION、KIT-IMPORT-JOURNAL、KIT-IMPORT-STALE | 公共稿按文件授权，暂存后提交，失败回滚并保留批次证据 | test/native-import.test.mjs、test/kit-legacy.test.mjs |
+| KIT-NATIVE-CANON-IMPORT、KIT-NATIVE-STYLE | 尊重面板来源选择，同人模式明确绑定，人物快照按来源和内容去重 | test/native-safety.test.mjs、test/native-personas.test.mjs |
+
+## 历史基线
+
 > 当前实施依据 · 2026-11-24。取代本文件 2026-11-22 的审计与旧实施结论。五件与 kit 均持续开发；本页是唯一能力台账，不表示六包已完全对齐。
 > 配套：[六包方案](../../docs/小说插件系列-六包并行开发与设计方案-2026-11-23.md)、[共享写入边界](COEXIST.md)、[发布门禁](RELEASE.md)。
 

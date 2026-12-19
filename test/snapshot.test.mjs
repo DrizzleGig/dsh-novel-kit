@@ -74,7 +74,7 @@ test('快照：缺账本记 issue，不抛错；开关状态按 agent 读', asyn
   assert.equal(existsSync(path.join(root, '.dsh-novel-kit')), false, '快照不能创建目录')
 })
 
-test('快照：真实书只读（不改任何账本文件）', { skip: !existsSync('D:\\斗罗大陆\\.dsh-novel-beat\\斗罗：开局炸毁冰火两仪眼\\book.json') }, async () => {
+test('快照：真实书只读（不改任何账本文件）', { skip: process.env.DSH_NOVEL_KIT_REAL_TESTS !== '1' || !existsSync('D:\\斗罗大陆\\.dsh-novel-beat\\斗罗：开局炸毁冰火两仪眼\\book.json') }, async () => {
   const root = 'D:\\斗罗大陆'
   const book = '斗罗：开局炸毁冰火两仪眼'
   const before = readFileSync(path.join(root, '.dsh-novel-beat', book, 'book.json'), 'utf8')

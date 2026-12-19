@@ -19,8 +19,8 @@ import { readBeat, readFade, readVoice, readFanfic, readAll } from '../lib/repos
 const REAL_BOOK_ROOT = 'D:\\斗罗大陆'
 const REAL_BOOK = '斗罗：开局炸毁冰火两仪眼'
 const REAL_FANFIC_ROOT = 'D:\\Novel-gate'
-const hasRealBook = existsSync(path.join(REAL_BOOK_ROOT, '.dsh-novel-beat', REAL_BOOK, 'book.json'))
-const hasRealFanfic = existsSync(path.join(REAL_FANFIC_ROOT, '.dsh-novel-fanfic', 'douluo', 'project.json'))
+const hasRealBook = process.env.DSH_NOVEL_KIT_REAL_TESTS === '1' && existsSync(path.join(REAL_BOOK_ROOT, '.dsh-novel-beat', REAL_BOOK, 'book.json'))
+const hasRealFanfic = process.env.DSH_NOVEL_KIT_REAL_TESTS === '1' && existsSync(path.join(REAL_FANFIC_ROOT, '.dsh-novel-fanfic', 'douluo', 'project.json'))
 
 test('beat：旧账本用 revisions+audit 兜底 revision，不改文件', () => {
   assert.equal(beatRevision({}), 0)
