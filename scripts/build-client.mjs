@@ -26,6 +26,9 @@ const uiKitFile = path.join(repo, 'client-src', 'ui-kit.js')
 const trialFile = path.join(repo, 'client-src', 'selection-trial.js')
 const TRIAL_BEGIN = '/* NK:TRIAL:BEGIN */'
 const TRIAL_END = '/* NK:TRIAL:END */'
+const REVIEW_BEGIN = '/* NK:CHAPTER:BEGIN */'
+const REVIEW_END = '/* NK:CHAPTER:END */'
+const reviewFile = path.join(repo, 'client-src', 'chapter-review.js')
 
 const BEGIN = '/* NK:STYLE:BEGIN —— 由 scripts/build-client.mjs 维护 */'
 const END = '/* NK:STYLE:END */'
@@ -84,6 +87,7 @@ export async function buildClient({ check = false } = {}) {
   const nextRemote = renderRemoteBlock(REMOTE_METHOD_SPECS)
   const nextUiKit = renderClientModule(uiKit, UIKIT_BEGIN, UIKIT_END)
   const nextTrial = renderClientModule(await readFile(trialFile, 'utf8'), TRIAL_BEGIN, TRIAL_END)
+  const nextReview = renderClientModule(await readFile(reviewFile, 'utf8'), REVIEW_BEGIN, REVIEW_END)
 
   // 产物不变量：唯一入口、单份 React、没有运行时相对 require。
   const problems = []
@@ -96,7 +100,9 @@ export async function buildClient({ check = false } = {}) {
   const remote = locateBlock(source, REMOTE_BEGIN, REMOTE_END, 'remote 契约块')
   const uiBlock = locateBlock(source, UIKIT_BEGIN, UIKIT_END, 'ui-kit 块')
   const trial = locateBlock(source, TRIAL_BEGIN, TRIAL_END, '试写块')
-  const needsBuild = style.current !== nextStyle || remote.current !== nextRemote || uiBlock.current !== nextUiKit || trial.current !== nextTrial
+  const review = locateBlock(source, REVIEW_BEGIN, REVIEW_END, '章节复核块')
+  const needsBuild = style.current !== nextStyle || remote.current !== nextRemote || uiBlock.current !== nextUiKit ||
+    trial.current !== nextTrial || review.current !== nextReview
   const methods = REMOTE_METHOD_SPECS.length
 
   if (check) return { ok: !needsBuild, needsBuild, methods }
@@ -105,6 +111,7 @@ export async function buildClient({ check = false } = {}) {
   // 逐块替换，每块都按「替换之后的文件」重新定位，避免偏移互相干扰。
   let rebuilt = source
   for (const [beginMarker, endMarker, next, label] of [
+    [REVIEW_BEGIN, REVIEW_END, nextReview, '章节复核块'],
     [TRIAL_BEGIN, TRIAL_END, nextTrial, '试写块'],
     [UIKIT_BEGIN, UIKIT_END, nextUiKit, 'ui-kit 块'],
     [BEGIN, END, nextStyle, '样式块'],

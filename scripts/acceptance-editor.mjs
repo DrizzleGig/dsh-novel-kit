@@ -391,6 +391,14 @@ await probe('integratedImport', async () => {
     { cwd: work },
   )
   assert.ok(done.ok, done.message)
+  assert.equal(done.awaitingReview, true)
+  assert.equal(fs.readFileSync(bodyFile, 'utf8'), '原书第1章')
+  const id = call[1].chapterSessionId
+  const draft = (await core.getDraft('s', { book: '甲书', chapterSessionId: id })).draft
+  const ref = { book: '甲书', chapter: 1, chapterSessionId: id, expectedDraftHash: draft.hash, expectedVersion: draft.version }
+  const pending = await core.getFinishReview('s', ref)
+  const confirmed = await core.confirmFinishReview('s', { ...ref, reviewId: pending.id, expectedRevision: pending.revision, confirm: true, confirmArchive: true, choices: {} })
+  assert.ok(confirmed.completed)
   assert.equal(fs.readFileSync(bodyFile, 'utf8'), '新修订稿')
   assert.equal(fs.readFileSync(path.join(src, '第1章.md'), 'utf8'), '原书第1章')
   return [false, { next: 4, revision: done.ok }]
