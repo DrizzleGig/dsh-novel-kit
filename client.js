@@ -47,6 +47,7 @@ window.__ModuleLoader__.load({
       ['memoryAction', true],
       ['getSettings', true],
       ['setMaster', true],
+      ['setSessionEnabled', true],
       ['setMode', true],
       ['importStyle', true],
       ['confirmStyle', true],
@@ -323,21 +324,10 @@ window.__ModuleLoader__.load({
       .nk-tab.active { background: var(--nk-surface-2); border-color: var(--nk-line-soft); color: var(--nk-ink); font-weight: 600; }
       .nk-tab-dot { display: inline-block; width: 5px; height: 5px; border-radius: 50%; background: var(--nk-accent); margin-left: 5px; vertical-align: 1px; }
       .nk-wb-body { flex: 1; min-height: 0; overflow-y: auto; padding: 20px 22px 40px; }
-      .nk-wb-body.nk-dark {
-        background: #1e1d1b;
-        --nk-ink: #eee8de;
-        --nk-ink-2: #bdb6aa;
-        --nk-ink-3: #8c857a;
-        --nk-line: rgba(255, 255, 255, .18);
-        --nk-line-soft: rgba(255, 255, 255, .1);
-        --nk-surface: rgba(255, 255, 255, .06);
-        --nk-surface-2: rgba(255, 255, 255, .1);
-        --nk-paper: #1e1d1b;
-      }
       .nk-wb-grid { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 18px; align-items: start; max-width: 1280px; }
       .nk-wb-grid.single { grid-template-columns: minmax(0, 1fr); max-width: 900px; }
       .nk-wb-col { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
-      @media (max-width: 1080px) { .nk-wb-grid { grid-template-columns: minmax(0, 1fr); } }
+
 
 
       .nk-card { background: var(--nk-surface); border: 1px solid var(--nk-line-soft); border-radius: var(--nk-r-lg); padding: 15px 16px; }
@@ -381,30 +371,102 @@ window.__ModuleLoader__.load({
       @media (prefers-reduced-motion: reduce) { .nk-skeleton { animation: none; } }
       /* ── 0.4.0：唯一入口 = 左竖栏 + 主区 ── */
       .nk-wb { flex-direction: row; align-items: stretch; }
-      .nk-rail { width: 172px; flex: 0 0 172px; display: flex; flex-direction: column; gap: 2px; padding: 16px 10px 14px;
-        border-right: 1px solid var(--nk-line-soft); background: color-mix(in srgb, var(--nk-paper) 70%, transparent); }
-      .nk-rail-brand { display: flex; align-items: center; gap: 8px; padding: 0 6px 14px; }
-      .nk-rail-seal { width: 26px; height: 26px; border-radius: 7px; display: grid; place-items: center; font-family: var(--nk-serif);
-        font-size: 15px; font-weight: 700; color: var(--nk-accent); border: 1.5px solid var(--nk-accent-line); background: var(--nk-accent-soft); }
-      .nk-rail-name { font-size: 12.5px; font-weight: 600; letter-spacing: .02em; }
-      .nk-rail-item { appearance: none; border: 1px solid transparent; background: transparent; color: var(--nk-ink-2); font-family: inherit;
-        display: flex; align-items: center; gap: 9px; height: 34px; padding: 0 10px; border-radius: 9px; font-size: 13px; cursor: pointer;
-        text-align: left; transition: background .14s, color .14s, border-color .14s; }
-      .nk-rail-item:hover { background: var(--nk-surface); color: var(--nk-ink); }
-      .nk-rail-item.active { background: var(--nk-surface-2); border-color: var(--nk-line-soft); color: var(--nk-ink); font-weight: 600; }
-      .nk-rail-glyph { width: 18px; text-align: center; font-family: var(--nk-serif); font-size: 14px; color: var(--nk-ink-3); }
-      .nk-rail-item.active .nk-rail-glyph { color: var(--nk-accent); }
-      .nk-rail-dot { width: 5px; height: 5px; border-radius: 50%; background: var(--nk-accent); margin-left: auto; }
-      .nk-rail-foot { margin-top: auto; padding: 10px 6px 0; border-top: 1px solid var(--nk-line-soft); display: flex; flex-direction: column; gap: 6px; }
-      .nk-rail-hint { font-size: 10.5px; line-height: 1.5; color: var(--nk-ink-3); }
-      .nk-wb-main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+      /* 宿主视图会随子节点的最小内容高度增长。隔离两个方向的尺寸，长页只在正文区滚动。 */
+      .nk-frame { container: kit / size; flex: 1; width: 100%; height: 100%; min-width: 0; min-height: 0; }
+      .nk-wb, .nk-wb * { box-sizing: border-box; }
+      .nk-wb {
+        --dsw-alias-bg-base: #fffefa; --dsw-alias-bg-layer-1: #f6f5f0;
+        --dsw-alias-label-primary: #262825; --dsw-alias-label-secondary: #515653; --dsw-alias-label-tertiary: #686d6b;
+        --dsw-alias-border-l1: #dadbd6; --dsw-alias-brand-primary: #a33e2b; --dsw-alias-state-error-primary: #ac332c;
+        --dsw-alias-state-warning-primary: #915706; --dsw-alias-state-success-primary: #216853;
+        --nk-ink-2: var(--dsw-alias-label-secondary); --nk-ink-3: var(--dsw-alias-label-tertiary);
+        --nk-card-bg: var(--dsw-alias-bg-base); --nk-paper: #f7f7f3; --nk-rail-bg: #f0f1eb;
+        --nk-accent: #a13c2a; --nk-button: #a13c2a;
+        --nk-accent-soft: color-mix(in srgb, var(--nk-accent) 10%, transparent);
+        --nk-accent-line: color-mix(in srgb, var(--nk-accent) 26%, transparent);
+        --nk-serif: "Songti SC", "Noto Serif SC", "SimSun", serif;
+        flex-direction: row; align-items: stretch; overflow: hidden; width: 100%; min-width: 0;
+        color-scheme: light; line-height: 1.5; font-size: 13px; overflow-wrap: anywhere;
+      }
+      .nk-wb.nk-tone-sepia { --dsw-alias-bg-base: #fff7e7; --nk-rail-bg: #ecdfc9; --nk-paper: #f5ead6; --dsw-alias-label-tertiary: #72634d; }
+      .nk-wb.nk-tone-dark {
+        color-scheme: dark; --dsw-alias-bg-base: #272928; --dsw-alias-bg-layer-1: #343635;
+        --dsw-alias-label-primary: #f0ede6; --dsw-alias-label-secondary: #cfcec7; --dsw-alias-label-tertiary: #abaea7;
+        --dsw-alias-border-l1: #474947; --dsw-alias-brand-primary: #f49b80; --dsw-alias-state-error-primary: #ff9b95;
+        --dsw-alias-state-warning-primary: #efbe70; --dsw-alias-state-success-primary: #8fd7bf;
+        --nk-rail-bg: #202321; --nk-paper: #1a1c1b; --nk-accent: #ffab90; --nk-button: #ad402c;
+        --nk-ink: var(--dsw-alias-label-primary); --nk-ink-2: var(--dsw-alias-label-secondary); --nk-ink-3: var(--dsw-alias-label-tertiary);
+      }
+      .nk-wb .nk-card { background-color: var(--nk-card-bg); border-color: var(--nk-line); border-radius: 12px; }
+      .nk-wb .nk-card.hero { background: linear-gradient(105deg, var(--nk-accent-soft), transparent 90%), var(--nk-card-bg); border-color: var(--nk-accent-line); padding: 22px; }
+      .nk-wb .nk-btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 32px; height: auto; padding: 6px 11px; font-size: 12.5px; line-height: 1.45; }
+      .nk-wb .nk-btn.primary { background: var(--nk-button); border-color: var(--nk-button); color: #fff; }
+      .nk-wb button:disabled { opacity: .53; cursor: not-allowed; filter: none; }
+      .nk-wb :focus-visible { outline: 2px solid var(--nk-accent); outline-offset: 2px; }
+      .nk-wb .nk-input, .nk-wb .nk-select { height: 34px; font-size: 13px; }
+      .nk-wb .nk-select option { color: var(--nk-ink); background: var(--nk-card-bg); }
+      .nk-tabs { display: flex; flex-wrap: wrap; gap: 5px; }
+      .nk-wb .nk-tiny, .nk-wb .nk-meta, .nk-wb .nk-page-sub { font-size: 12px; }
+      .nk-wb .nk-stat-label, .nk-wb .nk-step-state { font-size: 11.5px; }
+      .nk-wb .nk-card-title { color: var(--nk-ink-2); letter-spacing: .025em; font-size: 13px; }
+      .nk-icon { flex: none; width: 17px; height: 17px; pointer-events: none; }
+      .nk-rail { width: 164px; flex: 0 0 164px; display: flex; flex-direction: column; gap: 4px; padding: 16px 10px 12px; overflow-y: auto; border-right: 1px solid var(--nk-line-soft); background: var(--nk-rail-bg); }
+      .nk-rail-brand { display: flex; align-items: center; gap: 9px; padding: 0 4px 20px; }
+      .nk-rail-seal { width: 32px; height: 32px; border-radius: 10px; display: grid; place-items: center; background: var(--nk-button); color: white; }
+      .nk-rail-seal .nk-icon { width: 21px; height: 21px; }
+      .nk-rail-name { font-size: 14px; font-weight: 650; letter-spacing: .03em; }
+      .nk-rail-item, .nk-settings-link { position: relative; flex: none; width: 100%; display: flex; align-items: center; gap: 12px;
+        cursor: pointer; font: inherit; font-size: 14px; height: 41px; border: 0; background: transparent; color: var(--nk-ink-2); padding: 0 13px; border-radius: 9px; }
+      .nk-rail-item .nk-icon { width: 19px; height: 19px; }
+      .nk-rail-item:hover, .nk-settings-link:hover { background: var(--nk-surface-2); color: var(--nk-ink); }
+      .nk-rail-item.active { background: var(--nk-accent-soft); color: var(--nk-accent); font-weight: 650; }
+      .nk-rail-item.active::before { content: ""; position: absolute; left: 0; width: 3px; height: 18px; border-radius: 2px; background: currentColor; }
+      .nk-rail-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--nk-accent); margin-left: auto; }
+      .nk-rail-foot { margin-top: auto; padding-top: 10px; border-top: 1px solid var(--nk-line); }
+      .nk-settings-link { font-size: 13px; }
+      .nk-wb-main { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; overflow: auto; }
+      .nk-wb-head { background: var(--nk-card-bg); flex-wrap: wrap; }
+      .nk-wb-head > div:first-child { max-width: 100%; }
+      .nk-wb-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+      .nk-wb-eyebrow { font-size: 11px; letter-spacing: .08em; }
+      .nk-wb-status { white-space: nowrap; font-size: 12px; }
+      .nk-wb-head-actions { min-width: 0; max-width: 100%; flex-wrap: wrap; gap: 6px; }
+      .nk-wb-head-actions .nk-select { max-width: 142px; min-width: 70px; }
+      .nk-wb .nk-refresh { padding: 6px; min-width: 32px; }
+      .nk-ai-toggle.is-on { background: var(--nk-accent-soft); border-color: var(--nk-accent-line); color: var(--nk-accent); }
+      .nk-tones { display: flex; align-items: center; padding: 2px; background: var(--nk-surface); border-radius: 8px; }
+      .nk-tone-choice { border: 0; padding: 6px; background: none; border-radius: 6px; cursor: pointer; }
+      .nk-tone-choice::before { display: block; content: ""; width: 14px; height: 14px; background: #fff; border-radius: 50%; border: 1px solid #0002; }
+      .nk-tone-choice.sepia::before { background: #ead2ab; }
+      .nk-tone-choice.dark::before { background: #262823; border-color: #ffffff66; }
+      .nk-tone-choice[aria-pressed=true]::before { box-shadow: 0 0 0 2px var(--nk-card-bg), 0 0 0 3.5px var(--nk-accent); }
+      .nk-access, .nk-gate-error { flex: none; display: flex; align-items: center; gap: 12px; padding: 12px 22px; background: var(--nk-accent-soft); color: var(--nk-ink-2); font-size: 12px; }
+      .nk-access strong { display: block; font-size: 14px; color: var(--nk-ink); margin-bottom: 2px; }
+      .nk-access .nk-btn { margin-left: auto; flex-shrink: 0; }
+      .nk-gate-error { color: var(--dsw-alias-state-error-primary); }
+      .nk-wb .nk-new-book { margin-top: 12px; }
+      .nk-wb .nk-new-book > * { min-height: 38px; }
+      .nk-wb .nk-page-head, .nk-wb .nk-card-head, .nk-wb .nk-option-foot, .nk-wb .nk-page-actions, .nk-warnbar-actions { flex-wrap: wrap; }
+      .nk-wb .nk-recent-row { padding: 12px 16px; }
+      .nk-recent-title { flex: 1; }
+      .nk-wb .nk-recent-state { font-size: 12px; }
+      .nk-chapter { display: flex; flex: 1; min-height: 270px; }
+      .nk-chapter-list, .nk-chapter-notes { flex: 0 0 172px; padding: 14px 10px; overflow-y: auto; border-right: 1px solid var(--nk-line); }
+      .nk-chapter-notes { flex-basis: 216px; border-left: 1px solid var(--nk-line); border-right: 0; }
+      .nk-chapter-actions { display: none; }
+      .nk-editor { flex: 1; min-width: 0; min-height: 0; overflow-y: auto; padding: 16px; display: flex; flex-direction: column; }
+      .nk-editor-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin-bottom: 10px; }
+      .nk-start-chapter { text-align: center; padding: 40px 10px 12px; }
+
+      .nk-wb-body { min-height: 170px; }
+      .nk-wb-body input, .nk-wb-body textarea, .nk-wb-body select { min-width: 0; max-width: 100%; }
       .nk-page-head { display: flex; align-items: flex-end; gap: 12px; margin-bottom: 16px; }
       .nk-page-head .nk-h2 { margin: 0; }
       .nk-page-sub { font-size: 12px; color: var(--nk-ink-3); margin-top: 3px; }
       .nk-page-actions { margin-left: auto; display: flex; align-items: center; gap: 8px; }
       .nk-split { display: grid; grid-template-columns: minmax(0, 320px) minmax(0, 1fr); gap: 16px; align-items: start; }
       .nk-split-list { display: flex; flex-direction: column; gap: 8px; }
-      @media (max-width: 1180px) { .nk-split { grid-template-columns: minmax(0, 1fr); } }
+
       .nk-import-row { display: flex; gap: 8px; align-items: center; }
       .nk-input { flex: 1; min-width: 0; height: 32px; border: 1px solid var(--nk-line); border-radius: var(--nk-r-sm);
         background: var(--nk-surface); color: var(--nk-ink); padding: 0 10px; font-size: 12px; font-family: inherit; }
@@ -448,22 +510,49 @@ window.__ModuleLoader__.load({
         font-size: 12.5px; color: var(--nk-ink); }
       .nk-warnbar-text { flex: 1; min-width: 220px; line-height: 1.6; }
       .nk-warnbar-actions { display: flex; gap: 8px; }
-      /* 窄屏：侧栏改为顶部横向，主区占满宽度（420/900 宽度不再被 172px 侧栏挤坏）。 */
-      @media (max-width: 720px) {
+      /* 工作台宽度由会话分栏决定，宿主窗口可能仍有 1440px。 */
+      @container kit (max-width: 1100px) {
+        .nk-wb-grid, .nk-split { grid-template-columns: minmax(0, 1fr); }
+        .nk-chapter { flex-direction: column; min-height: 350px; }
+        .nk-chapter-actions { display: flex; flex: none; gap: 8px; padding: 8px 14px 0; }
+        .nk-chapter-actions [aria-expanded=true] { color: var(--nk-accent); background: var(--nk-accent-soft); }
+        .nk-chapter-list, .nk-chapter-notes { display: none; order: 1; flex: 0 1 auto; max-height: 42%; margin: 6px 14px 0; padding: 10px; border: 1px solid var(--nk-line); border-radius: 10px; background: var(--nk-card-bg); }
+        .nk-chapter[data-pane=list] .nk-chapter-list, .nk-chapter[data-pane=notes] .nk-chapter-notes { display: block; }
+        .nk-editor { order: 2; padding: 12px 14px; }
+      }
+      @container kit (max-width: 800px) {
         .nk-wb { flex-direction: column; }
-        .nk-rail { width: 100%; flex: 0 0 auto; flex-direction: row; align-items: center; gap: 4px; padding: 8px 10px; overflow-x: auto; border-right: 0; border-bottom: 1px solid var(--nk-line-soft); }
-        .nk-rail-brand { padding: 0 8px 0 2px; flex: 0 0 auto; }
-        .nk-rail-name { display: none; }
-        .nk-rail-item { width: auto; flex: 0 0 auto; height: 32px; padding: 0 10px; border-radius: 8px; }
-        .nk-rail-glyph { width: 16px; font-size: 13px; }
-        .nk-rail-foot { display: none; }
-        .nk-wb-head { padding: 10px 14px; gap: 8px; flex-wrap: wrap; }
+        .nk-rail { width: 100%; flex: none; display: grid; grid-template-columns: repeat(8, minmax(0,1fr)); gap: 3px; padding: 6px; overflow: visible; border: 0; border-bottom: 1px solid var(--nk-line); }
+        .nk-rail-brand, .nk-rail-item.active::before { display: none; }
+        .nk-rail-item, .nk-settings-link { flex-direction: column; justify-content: center; gap: 3px; height: 48px; padding: 0; font-size: 12px; line-height: 1.2; }
+        .nk-rail-foot { margin: 0; padding: 0; border: 0; }
+        .nk-settings-link span { display: none; }
+        .nk-settings-link::after { content: "设置"; }
+        .nk-rail-dot { position: absolute; top: 4px; right: 12%; }
+        .nk-wb-head { padding: 10px 14px; gap: 8px; }
         .nk-wb-eyebrow { display: none; }
-        .nk-wb-title { font-size: 16px; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-        .nk-wb-head-actions { margin-left: auto; }
+        .nk-wb-title { font-size: 17px; }
         .nk-wb-body { padding: 14px 14px 28px; }
         .nk-wb-grid { gap: 12px; }
-        .nk-card { padding: 12px; }
+        .nk-card, .nk-wb .nk-card.hero { padding: 14px; }
+        .nk-access { padding: 10px 14px; }
+        .nk-warnbar { margin: 8px 14px 0; }
+      }
+      @container kit (max-width: 530px) {
+        .nk-wb-head-actions { margin: 0; width: 100%; }
+        .nk-wb-head-actions .nk-select { flex: 1; min-width: 64px; max-width: none; }
+        .nk-wb .nk-ai-toggle { padding: 5px 7px; font-size: 12px; }
+        .nk-wb .nk-ai-toggle .nk-icon { display: none; }
+        .nk-wb .nk-h1 { font-size: 22px; }
+        .nk-access { flex-wrap: wrap; gap: 6px; }
+        .nk-access .nk-btn { margin-left: 0; }
+        .nk-wb .nk-stats, .nk-wb .nk-steps { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
+        .nk-wb .nk-step, .nk-wb .nk-stat { padding: 7px 9px; }
+        .nk-wb .nk-stat-value { font-size: 15px; }
+        .nk-wb .nk-warnbar-text { min-width: 0; flex: 1 1 100%; }
+        .nk-wb .nk-kv, .nk-wb .nk-file-row { flex-wrap: wrap; }
+        .nk-wb .nk-warnbar-actions { gap: 5px; }
+        .nk-wb .nk-warnbar-actions button { padding: 5px 7px; }
       }
 /* NK:STYLE:END */
     `
@@ -482,39 +571,43 @@ window.__ModuleLoader__.load({
       checking: '检查中', committing: '提交中', completed: '已落账', blocked: '阻塞', ready: '就绪',
     }
 
+    function sourceLabel(key) {
+      return ({ beat: '剧情决策', fanfic: '同人设定', fade: '故事记忆', voice: '写作风格' })[key] || key
+    }
+
     function stateLabel(state) {
       if (!state) return '—'
       return STATE_LABELS[state] || String(state)
     }
 
-    /** 右栏与工作台共用同一套「下一笔」判断，避免两边给出不同主行动。 */
+    // 从作品进度决定书桌的主行动。
     function deriveNextAction({ session = null, data = null, lastChapter = 0 } = {}) {
       const pending = session && Array.isArray(session.pendingDecisionIds) ? session.pendingDecisionIds.length : 0
       const chapter = session
         ? (session.state === 'completed' ? Math.max(Number(lastChapter), Number(session.chapter)) + 1 : Number(session.chapter))
         : Number(lastChapter) + 1
       if (!session) {
-        return { kind: 'start', chapter, title: '开始一章', detail: '点下方按钮装配四段依据；也可以先在聊天里计划。' }
+        return { kind: 'start', chapter, title: '开始一章', detail: '开章时会整理写作依据，然后打开正文编辑器。' }
       }
       if (session.state === 'blocked' || session.state === 'committing') {
         return { kind: 'resume', chapter, title: session.state === 'blocked' ? '先恢复被阻塞的会话' : '上一笔提交还没走完', detail: '先核对事务状态，再继续；不要重复收尾。' }
       }
       if (pending > 0) {
-        return { kind: 'decide', chapter, title: '先拍板 ' + pending + ' 个提案', detail: '作者确认后模型才能继续收尾；去「故事 → 拍板」处理。' }
+        return { kind: 'decide', chapter, title: '先拍板 ' + pending + ' 个提案', detail: '到「决策」确认想保留的走向，再继续收尾。' }
       }
       if (session.verification && session.verification.blockers > 0) {
-        return { kind: 'blockers', chapter, title: '先修 ' + session.verification.blockers + ' 个 blocker', detail: '收尾会被拦下；先看检查详情，再回正文修改。' }
+        return { kind: 'blockers', chapter, title: '先修 ' + session.verification.blockers + ' 处问题', detail: '正文页列出了影响收尾的检查结果。' }
       }
       if (session.state === 'completed') {
         return { kind: 'start', chapter, title: '本章已落账，开下一章', detail: '第 ' + session.chapter + ' 章已完成；下一章从新的计划开始。' }
       }
       if (session.draft) {
-        return { kind: 'write', chapter, title: '继续写第 ' + session.chapter + ' 章', detail: (session.draft.chars || 0) + ' 字 · ' + session.state + '；保存后旧检查作废。' }
+        return { kind: 'write', chapter, title: '继续写第 ' + session.chapter + ' 章', detail: (session.draft.chars || 0) + ' 字已保存，修改后需要重新检查。' }
       }
-      return { kind: 'write', chapter, title: '写第 ' + session.chapter + ' 章', detail: '依据已装配，打开工作台的章节页开始写。' }
+      return { kind: 'write', chapter, title: '写第 ' + session.chapter + ' 章', detail: '本章资料已就绪，可以开始写正文。' }
     }
 
-    // ── 小说工作台（conversation.view）：书桌/章节/故事/资料四入口 ──────────────
+    // ── 小说工作台（conversation.view） ──────────────
     // ── 继承导入（资料页）：只读扫描五件/kit 0.5 数据，显式复制到 kit 原生 ──
     function LegacyImportCard(props) {
       const { remote, sessionId, book, onDone } = props
@@ -565,7 +658,7 @@ window.__ModuleLoader__.load({
           h('div', { className: 'nk-card-title' }, '继承导入'),
           h('button', { type: 'button', className: 'nk-btn', disabled: state.busy, onClick: scan }, state.busy ? '扫描中…' : '扫描旧数据')),
         h('div', { className: 'nk-tiny', style: { marginBottom: 8 } },
-          'kit 不再与五件共享账本。这里只读扫描旧数据，显式复制到 kit 原生；源文件不改，导入后五件可卸载。再次导入是显式新快照。'),
+          '扫描当前工作区的旧作品，选择需要的资料后再导入。原文件保持不变，导入后各自独立保存。'),
         (state.preview && ((found.voice && found.voice.length) || (found.fanfic && found.fanfic.length)))
           ? h('div', { style: { marginBottom: 8 } },
               (found.voice && found.voice.length) ? choices('voice 档案', found.voice, state.voicePick, function (value) { setState(function (prev) { return { ...prev, voicePick: value } }) }) : null,
@@ -578,7 +671,7 @@ window.__ModuleLoader__.load({
               (state.result.warnings || []).map(function (msg, i) { return h('div', { key: i, className: 'nk-tiny' }, msg) }))
           : null,
         items.length === 0
-          ? inlineEmpty(state.preview ? '没有发现可继承的旧数据。' : '点「扫描旧数据」查看工作区里的五件/kit 0.5 数据。')
+          ? inlineEmpty(state.preview ? '没有发现可继承的旧数据。' : '支持旧版 kit 和五个独立插件。')
           : items.map(function (item, index) {
               const isKit = item.origin === 'kit-legacy-or-mixed'
               const selected = Object.hasOwn(state.publicBody, item.book) ? state.publicBody[item.book] : []
@@ -610,6 +703,9 @@ window.__ModuleLoader__.load({
             }))
     }
 
+    // 宿主切到聊天会卸载工作台。只串联同一会话正在写入的 Promise，正文不放进浏览器存储。
+    const pendingRecovery = new Map()
+
     function Workbench(props) {
       // initialSection 只给快照验收/深链用：正常打开永远从书桌起。
       const { sessionId, remote, embedded = false, onClose = null, initialSection = 'desk' } = props
@@ -618,7 +714,27 @@ window.__ModuleLoader__.load({
       const [draftState, setDraftState] = React.useState({ text: '', version: 0, hash: null, chars: 0, loaded: false, dirty: false })
       const [saveState, setSaveState] = React.useState({ phase: 'idle', message: '' })
       const [startPhase, setStartPhase] = React.useState('idle')
-      const [section, setSection] = React.useState(initialSection)
+      const [section, selectPage] = React.useState(initialSection)
+      const [chapterPane, setChapterPane] = React.useState('')
+      const [gateMessage, setGateMessage] = React.useState('')
+      const mainRef = React.useRef(null)
+      const navigation = React.useRef(0)
+      const focusChapter = React.useRef(false)
+      function setSection(key, edit = false) {
+        navigation.current++
+        showContext.current = false
+        focusChapter.current = edit
+        setChapterPane('')
+        selectPage(key)
+        const body = mainRef.current?.querySelector('.nk-wb-body')
+        if (body) body.scrollTop = 0
+      }
+      React.useEffect(function () {
+        if (section === 'chapter' && focusChapter.current && draftState.loaded && draftRef.current) {
+          focusChapter.current = false
+          draftRef.current.focus()
+        }
+      }, [section, draftState.loaded])
       const [skinTone, setSkinTone] = React.useState(function () {
         try { return localStorage.getItem('dsh-novel-kit.tone') || 'paper' } catch { return 'paper' }
       })
@@ -627,6 +743,12 @@ window.__ModuleLoader__.load({
       }, [skinTone])
       const [storyData, setStoryData] = React.useState(null)
       const [materialData, setMaterialData] = React.useState(null)
+      const showContext = React.useRef(false)
+      React.useEffect(function () {
+        if (section !== 'data' || !showContext.current || !materialData) return
+        showContext.current = false
+        mainRef.current?.querySelector('.nk-context-anchor')?.scrollIntoView?.({ block: 'start' })
+      }, [section, materialData])
       const [mediaData, setMediaData] = React.useState(null)
       const [personaData, setPersonaData] = React.useState(null)
       const [personaImportPath, setPersonaImportPath] = React.useState('')
@@ -638,7 +760,6 @@ window.__ModuleLoader__.load({
       const [beatTab, setBeatTab] = React.useState('map')
       const [beatQuery, setBeatQuery] = React.useState('')
       const [beatFilter, setBeatFilter] = React.useState('all')
-      const [beatPaper, setBeatPaper] = React.useState('default')
       const [chapterFindings, setChapterFindings] = React.useState(null)
       const [beatEditing, setBeatEditing] = React.useState(null)
       const [beatOption, setBeatOption] = React.useState('')
@@ -718,17 +839,32 @@ window.__ModuleLoader__.load({
       const selectionRef = React.useRef({})
       const settingsRequest = React.useRef(0)
       const recoveryWrite = React.useRef(Promise.resolve())
+      const flushRecovery = React.useRef(null)
 
       // 快照成功后再换目标。等待期间有新输入时，旧界面及输入继续保留。
       const load = React.useCallback(async function (nextBook, selection, discard = false) {
-        if (!remote) return
+        if (!remote) {
+          setState(prev => ({ ...prev, phase: 'error', error: '无法连接小说工作台，请重新打开会话或重启 DSH。' }))
+          return
+        }
         const targetBook = nextBook || bookRef.current || null
         const target = selection || (targetBook === bookRef.current ? selectionRef.current : {})
         const requestId = ++requestRef.current
         const version = editVersionRef.current
         setState(prev => ({ ...prev, phase: prev.data ? 'refreshing' : 'loading', error: null }))
         try {
-          const data = await Promise.resolve(remote.getSnapshot(sessionId, { book: targetBook, ...target })).then(unwrap)
+          let data
+          // 桌面重启会先恢复视图，稍后才注册会话。只重试首次只读快照。
+          for (let attempt = 0; ; attempt++) {
+            try {
+              data = await Promise.resolve(remote.getSnapshot(sessionId, { book: targetBook, ...target })).then(unwrap)
+              break
+            } catch (error) {
+              if (targetBook || attempt >= 7 || !String(error?.message).includes('会话尚未加载')) throw error
+              await new Promise(resolve => setTimeout(resolve, Math.min(1600, 250 * 2 ** attempt)))
+              if (requestRef.current !== requestId) return
+            }
+          }
           if (!data || data.ok === false) throw new Error(data?.message || '读取作品失败')
           if (targetBook && data.book !== targetBook) throw new Error('返回的作品与所选作品不符')
           if (target.chapterSessionId && data.session?.id !== target.chapterSessionId) throw new Error('返回了其他章节会话')
@@ -756,12 +892,16 @@ window.__ModuleLoader__.load({
           selectionRef.current = target
           setBook(data.book || '')
           setState({ phase: 'ready', data, diag, error: null })
+          return data
         } catch (error) {
           if (requestRef.current === requestId) setState(prev => ({ ...prev, phase: 'error', error: String(error?.message ?? error) }))
         }
       }, [remote, sessionId])
 
-      React.useEffect(function () { load() }, [load])
+      React.useEffect(function () {
+        load()
+        return () => { requestRef.current++ }
+      }, [load])
       React.useEffect(function () {
         if (book) return
         const workspace = state.data?.workspace
@@ -782,6 +922,8 @@ window.__ModuleLoader__.load({
           const request = session.readOnly
             ? { book: target.book, bodyChapter: session.chapter }
             : { book: target.book, chapterSessionId: session.id, chapter: session.chapter }
+          if (pendingRecovery.has(sessionId)) await pendingRecovery.get(sessionId)
+          if (!current()) return
           const result = await Promise.resolve(remote.getDraft(sessionId, request)).then(unwrap)
           if (!current()) return
           if (!result || result.ok === false || !('draft' in result)) throw new Error(result?.message || result?.code || '草稿读取失败')
@@ -813,6 +955,7 @@ window.__ModuleLoader__.load({
 
       React.useEffect(function () {
         setStoryData(null)
+        setInboxData(null)
         setFadeData(null)
         setMaterialData(null)
         setBeatEditing(null)
@@ -867,19 +1010,29 @@ window.__ModuleLoader__.load({
         return function () { cancelled = true }
       }, [remote, sessionId, data && data.book, data && data.session && data.session.revision, section])
 
+      // 切出工作台时立即执行尚未触发的延时备份。切书、明确丢弃和正式保存仍走原有确认路径。
+      React.useEffect(function () {
+        return () => { flushRecovery.current?.() }
+      }, [sessionId])
+
       // 停笔后写入工作区副本。正式保存会等候已发出的请求，两个窗口不能相互抢写。
       React.useEffect(function () {
-        if (!draftState.dirty || draftState.recovery || !sessionKey || typeof remote?.saveRecoveryDraft !== 'function') return
+        if (data?.master === false || !draftState.dirty || draftState.recovery || !sessionKey || typeof remote?.saveRecoveryDraft !== 'function') return
         const target = draftTargetRef.current
         const seq = editVersionRef.current
         const current = () => dirtyRef.current && seq === editVersionRef.current && draftTargetRef.current === target
-        const timer = setTimeout(() => {
-          recoveryWrite.current = recoveryWrite.current.then(async () => {
+        let queued = false
+        const flush = () => {
+          if (queued || !current()) return
+          queued = true
+          const saving = saveInFlightRef.current
+          const write = recoveryWrite.current.then(async () => {
+            const saved = saving ? await saving : null
             if (!current() || saveInFlightRef.current) return
             try {
               const result = await Promise.resolve(remote.saveRecoveryDraft(sessionId, {
                 book: target.book, chapter: data.session.chapter, chapterSessionId: sessionKey,
-                text: draftState.text, expectedVersion: draftState.version, expectedDraftHash: draftState.hash,
+                text: draftState.text, expectedVersion: saved?.version ?? draftState.version, expectedDraftHash: saved?.hash ?? draftState.hash,
                 previousHash: target.recoveryHash ?? null,
               })).then(unwrap)
               if (!result?.ok || !result.hash) throw new Error(result?.message || '无法保存恢复副本')
@@ -889,16 +1042,29 @@ window.__ModuleLoader__.load({
               if (current() && !saveInFlightRef.current) setSaveState({ phase: 'error', message: '恢复副本未写入，请手动保存。' + error.message })
             }
           })
-        }, 1200)
-        return () => clearTimeout(timer)
-      }, [remote, sessionId, sessionKey, draftState, data?.session?.chapter])
+          recoveryWrite.current = write
+          pendingRecovery.set(sessionId, write)
+          write.finally(() => { if (pendingRecovery.get(sessionId) === write) pendingRecovery.delete(sessionId) })
+        }
+        flushRecovery.current = flush
+        const timer = setTimeout(flush, 1200)
+        return () => {
+          clearTimeout(timer)
+          flushRecovery.current = null
+        }
+      }, [remote, sessionId, sessionKey, draftState, data?.session?.chapter, data?.master])
 
       const saveDraft = React.useCallback(async function () {
         if (!remote || !data || !data.session || typeof remote.saveDraft !== 'function') return false
         // 按钮与 Ctrl+S 共用同一个互斥口：两次保存不能并行，否则版本号会互相踩。
+        if (data.master === false) {
+          setSaveState({ phase: 'error', message: '请先开启工作台写入。' })
+          return false
+        }
         if (saveInFlightRef.current || data.session.readOnly || !draftState.loaded) return false
         if (!draftState.dirty) { setSaveState({ phase: 'idle', message: '没有未保存的修改' }); return false }
-        saveInFlightRef.current = true
+        let finishSaving, savedDraft = null
+        saveInFlightRef.current = new Promise(resolve => { finishSaving = resolve })
         const target = { book: data.book ?? null, sessionId: data.session.id }
         const submittedSeq = editVersionRef.current
         setSaveState({ phase: 'saving', message: '' })
@@ -921,6 +1087,8 @@ window.__ModuleLoader__.load({
             setSaveState({ phase: 'saved', message: '已保存；但期间切换了作品/章节，界面保持不变。' })
             return false
           }
+          savedDraft = result.draft
+          draftTargetRef.current.recoveryHash = null
           const stillDirty = editVersionRef.current !== submittedSeq
           dirtyRef.current = stillDirty
           setDraftState((prev) => ({
@@ -940,6 +1108,7 @@ window.__ModuleLoader__.load({
           return false
         } finally {
           saveInFlightRef.current = false
+          finishSaving(savedDraft)
         }
       }, [remote, sessionId, data, draftState, loadDraft, load])
 
@@ -965,12 +1134,18 @@ window.__ModuleLoader__.load({
       }
       function openChapter(item) {
         const chapter = Number(item.chapter)
-        requestChange('切到第 ' + chapter + ' 章', discard => {
-          if (item.hasBody && ['completed', 'aborted'].includes(item.state)) {
-            return load(data.book, { bodyChapter: chapter }, discard)
+        const pageAtClick = navigation.current
+        if (item.sessionId && item.sessionId === data.session?.id && !data.session.readOnly) {
+          setSection('chapter', true)
+          return
+        }
+        requestChange('切到第 ' + chapter + ' 章', async discard => {
+          const show = async selection => {
+            if (await load(data.book, selection, discard) && pageAtClick === navigation.current) setSection('chapter', true)
           }
-          if (item.sessionId) return load(data.book, { chapterSessionId: item.sessionId, chapter }, discard)
-          if (item.state === 'completed') return load(data.book, { bodyChapter: chapter }, discard)
+          if (item.hasBody && ['completed', 'aborted'].includes(item.state)) return show({ bodyChapter: chapter })
+          if (item.sessionId) return show({ chapterSessionId: item.sessionId, chapter })
+          if (item.state === 'completed') return show({ bodyChapter: chapter })
           return startChapterFromDesk(data.book, chapter, null, discard)
         })
       }
@@ -981,6 +1156,7 @@ window.__ModuleLoader__.load({
           return
         }
         const seq = editVersionRef.current
+        const pageAtClick = navigation.current
         const requestId = ++requestRef.current
         setStartPhase('starting')
         setSaveState({ phase: 'idle', message: '' })
@@ -993,9 +1169,9 @@ window.__ModuleLoader__.load({
             return
           }
           setSaveState({ phase: 'saved', message: '第 ' + chapterNo + ' 章已装配。' })
-          setStartPhase('idle')
           const next = result.session?.id ? { chapterSessionId: result.session.id, chapter: chapterNo } : {}
-          await load(bookName, next, discard && seq === editVersionRef.current)
+          const opened = await load(bookName, next, discard && seq === editVersionRef.current)
+          if (pageAtClick === navigation.current && opened?.session?.chapter === chapterNo) setSection('chapter', true)
         } catch (error) {
           if (requestId === requestRef.current) setSaveState({ phase: 'error', message: String(error?.message ?? error) })
         } finally {
@@ -1100,22 +1276,41 @@ window.__ModuleLoader__.load({
         : 0
       const nextAction = deriveNextAction({ session, lastChapter: workbenchLastChapter })
       const workbenchNextChapter = nextAction.chapter
+      const writingOff = data?.master === false
+      async function resumeCurrent() {
+        if (!remote?.resumeChapter || !session) return
+        const target = draftTargetRef.current
+        setStartPhase('starting')
+        try {
+          const result = await Promise.resolve(remote.resumeChapter(sessionId, { chapterSessionId: session.id })).then(unwrap)
+          if (!result?.ok) throw new Error(result?.message || result?.code || '未能恢复本章')
+          if (target === draftTargetRef.current) await load()
+        } catch (error) {
+          if (target === draftTargetRef.current) setSaveState({ phase: 'error', message: String(error?.message ?? error) })
+        } finally { setStartPhase('idle') }
+      }
+      function goToDecisions() {
+        setBeatTab('map')
+        setBeatQuery('')
+        setBeatFilter('pending')
+        setSection('beat')
+      }
       const deskPrimary = !data || !data.book
         ? { label: '先选择一本书', action: null, disabled: true }
         : nextAction.kind === 'decide'
-          ? { label: '去故事里拍板', action: function () { setSection('beat') }, disabled: false }
+          ? { label: '去决策页拍板', action: goToDecisions, disabled: false }
           : nextAction.kind === 'resume'
-            ? { label: '恢复本章', action: function () { if (remote && session) Promise.resolve(remote.resumeChapter(sessionId, { chapterSessionId: session.id })).then(unwrap).then(function (result) { if (result && result.ok) load() }) }, disabled: false }
-          : nextAction.kind === 'start'
-            ? { label: startPhase === 'starting' ? '正在装配…' : '开第 ' + workbenchNextChapter + ' 章', action: function () { startChapterFromDesk(data.book, workbenchNextChapter) }, disabled: startPhase === 'starting' }
+            ? { label: startPhase === 'starting' ? '恢复中…' : '恢复本章', action: resumeCurrent, disabled: writingOff || startPhase === 'starting' }
+            : nextAction.kind === 'start'
+            ? { label: startPhase === 'starting' ? '正在装配…' : '开第 ' + workbenchNextChapter + ' 章', action: function () { requestChange('开新章', discard => startChapterFromDesk(data.book, workbenchNextChapter, null, discard)) }, disabled: writingOff || startPhase === 'starting' }
             : nextAction.kind === 'blockers'
-              ? { label: '去章节修 blocker', action: function () { setSection('chapter') }, disabled: false }
-              : { label: '去章节继续写', action: function () { setSection('chapter') }, disabled: false }
+              ? { label: '去正文查看问题', action: function () { setSection('chapter') }, disabled: false }
+              : { label: '继续写正文', action: function () { setSection('chapter', true) }, disabled: false }
       const flowSteps = [
         { id: 'preflight', label: '计划 / 提案', done: !!(session && session.plan) },
         { id: 'write', label: '正文草稿', done: !!(session && session.draft) },
         { id: 'verify', label: '检查', done: !!(session && session.verification) },
-        { id: 'close', label: '事务收尾', done: !!(session && session.state === 'completed') },
+        { id: 'close', label: '章节收尾', done: !!(session && session.state === 'completed') },
       ]
 
       function decisionTarget(session) {
@@ -1746,24 +1941,46 @@ window.__ModuleLoader__.load({
       }, [remote, sessionId])
 
       React.useEffect(function () {
-        if (section === 'data' && data) loadWorkSettings()
-      }, [section, data?.book, loadWorkSettings])
+        if (section === 'data' && data?.book) loadWorkSettings()
+      }, [section, data, loadWorkSettings])
 
-      const toggleMaster = React.useCallback(async function () {
-        if (!remote || typeof remote.setMaster !== 'function') { setWorkMessage('宿主没有总开关接口'); return }
+      // 个人配置的写入许可和当前会话的 AI 工具需要分别操作。
+      async function changeGate(scope, enabled) {
+        const master = scope === 'master'
+        const method = master ? 'setMaster' : 'setSessionEnabled'
+        if (workBusy) return
+        if (!remote?.[method]) {
+          setGateMessage(master ? '请在聊天中使用 /novel master on 或 off。' : '请在聊天中使用 /novel on 或 /novel off。')
+          return
+        }
         setWorkBusy(true)
+        setGateMessage('')
         try {
-          const next = !(workSettings && workSettings.master)
-          await Promise.resolve(remote.setMaster(sessionId, { master: next })).then(unwrap)
-          setWorkMessage(next ? '小说能力已开启。' : '小说能力已关闭：工具不再注册，面板写入会被拒绝。')
-          await loadWorkSettings()
-          await load()
+          const result = await Promise.resolve(remote[method](sessionId, master ? { master: enabled } : { enabled })).then(unwrap)
+          if (!result?.ok || (master ? result.master : result.on) !== enabled) {
+            throw new Error(result?.message || result?.code || '开关未生效，请刷新。')
+          }
+          if (master && result.saved === false) setGateMessage('这次切换已生效，但偏好写入失败。重启后请重新确认。')
+          setState(prev => ({ ...prev, data: { ...prev.data, ...(master
+            ? { master: enabled, ...(!enabled && { driving: false }) }
+            : { driving: enabled }) } }))
         } catch (error) {
-          setWorkMessage(String(error?.message ?? error))
+          setGateMessage(String(error?.message ?? error))
         } finally {
           setWorkBusy(false)
         }
-      }, [remote, sessionId, workSettings, loadWorkSettings, load])
+      }
+
+      function sessionControl() {
+        if (!data?.master) return null
+        const active = data.driving === true
+        return h('button', {
+          type: 'button', className: 'nk-btn nk-ai-toggle' + (active ? ' is-on' : ''),
+          'aria-pressed': active, disabled: workBusy || data.driving == null,
+          title: active ? '关闭当前会话的小说工具' : '仅向当前会话的 AI 开放小说工具，不会自动生成正文',
+          onClick: () => changeGate('session', !active),
+        }, icon('spark'), active ? '关闭本会话 AI 工具' : '开启本会话 AI 工具')
+      }
 
       const chooseMode = React.useCallback(async function (mode) {
         if (!remote || typeof remote.setMode !== 'function') { setWorkMessage('宿主没有模式接口'); return }
@@ -1786,7 +2003,7 @@ window.__ModuleLoader__.load({
       function createBookNow() {
         if (!remote || typeof remote.createBook !== 'function') { setWorkMessage('宿主没有建书接口'); return }
         const name = newBookName.trim()
-        if (!name || workBusy) return
+        if (!name || workBusy || writingOff) return
         requestChange('新建「' + name + '」', async discard => {
           setWorkBusy(true)
           const version = editVersionRef.current
@@ -1841,35 +2058,48 @@ window.__ModuleLoader__.load({
       }
 
       /** 工作区设置：右栏删掉后，总开关 / 模式 / 新建作品必须在这里。 */
+      function bookForm(inSettings = false) {
+        return h('form', { className: 'nk-import-row nk-new-book', onSubmit: event => {
+          event.preventDefault()
+          createBookNow()
+        } },
+          h('input', {
+            className: 'nk-input', value: newBookName, 'aria-label': '作品名',
+            placeholder: inSettings ? '新建作品名，例如：长夜行' : '作品名，例如：长夜行',
+            onChange: event => setNewBookName(event.target.value),
+            onKeyDown: event => {
+              if (event.key === 'Enter' && (event.nativeEvent.isComposing || event.keyCode === 229)) event.preventDefault()
+            },
+          }),
+          h('button', { type: 'submit', className: 'nk-btn primary', disabled: writingOff || workBusy || !newBookName.trim() }, '新建作品'))
+      }
+
       function workSettingsCard() {
-        const master = !!(workSettings && workSettings.master)
+        const master = data?.master
         const projectMode = (workSettings && workSettings.project && workSettings.project.mode) || 'original'
-        return h('section', { className: 'nk-card' },
+        return h('section', { className: 'nk-card nk-settings' },
           h('div', { className: 'nk-card-head' },
             h('div', { className: 'nk-card-title' }, '工作区设置'),
-            h('span', { className: 'nk-meta' }, workSettings ? 'profile 级总开关' : '读取中…')),
+            h('span', { className: 'nk-meta' }, '当前 DSH 配置')),
           h('div', { className: 'nk-kv' },
             h('span', { className: 'nk-kv-key' }, '小说能力总开关'),
+            master === false ? h('span', { className: 'nk-meta' }, '已关闭，请在上方开启') :
             h('button', {
-              type: 'button', className: 'nk-btn' + (master ? ' primary' : ''), disabled: workBusy,
-              onClick: toggleMaster,
-            }, master ? '已开启 · 点此关闭' : '已关闭 · 点此开启')),
-          h('div', { className: 'nk-kv' },
+              type: 'button', className: 'nk-btn', disabled: workBusy || !master || draftState.dirty,
+              onClick: () => changeGate('master', false),
+            }, '关闭工作台写入')),
+          h('div', { className: 'nk-tiny' }, draftState.dirty
+            ? '请先保存正文，再关闭总开关。' : '关闭后，当前配置下所有会话都将停用小说工具，工作台仍可阅读。'),
+          data?.book ? h('div', { className: 'nk-kv' },
             h('span', { className: 'nk-kv-key' }, '本项目模式'),
             h('div', { style: { display: 'flex', gap: 6 } },
               ['original', 'fanfic'].map(function (mode) {
                 return h('button', {
-                  key: mode, type: 'button', className: 'nk-btn' + (projectMode === mode ? ' primary' : ''), disabled: workBusy || !workSettings?.project,
+                  key: mode, type: 'button', className: 'nk-btn' + (projectMode === mode ? ' primary' : ''), disabled: writingOff || workBusy || !workSettings?.project,
                   onClick: function () { chooseMode(mode) },
                 }, mode === 'original' ? '原创' : '同人')
-              }))),
-          h('div', { className: 'nk-import-row', style: { marginTop: 10 } },
-            h('input', {
-              className: 'nk-input', value: newBookName, placeholder: '新建作品名，例如：长夜行',
-              onChange: function (event) { setNewBookName(event.target.value) },
-              onKeyDown: function (event) { if (event.key === 'Enter') createBookNow() },
-            }),
-            h('button', { type: 'button', className: 'nk-btn', disabled: workBusy || !newBookName.trim(), onClick: createBookNow }, '新建作品')),
+              }))) : null,
+          bookForm(true),
           h('div', { className: 'nk-tiny', style: { marginTop: 9 } }, '旧五件账本：在下方「继承导入」扫描并显式导入；源文件不改，导入后五件可卸载。'),
           workMessage ? h('div', { className: 'nk-tiny', style: { marginTop: 6, color: c.sub } }, workMessage) : null)
       }
@@ -1926,7 +2156,7 @@ window.__ModuleLoader__.load({
 
       function deskView() {
         const chapters = (data && data.history && Array.isArray(data.history.chapters)) ? data.history.chapters : []
-        const recentChapters = chapters.slice(-8)
+        const recentChapters = chapters.slice(0, 8)
         const maxChapterChars = recentChapters.reduce(function (max, item) { return Math.max(max, Number(item.chars) || 0) }, 1)
         const contexts = (data && data.contexts) || []
         const ledgers = (data && data.ledgers) || {}
@@ -1953,7 +2183,14 @@ window.__ModuleLoader__.load({
                 type: 'button',
                 className: 'nk-rowbtn',
                 style: { padding: '9px 0', borderBottom: '1px solid ' + c.border },
-                onClick: function () { setSection(item.target && item.target.page ? item.target.page : 'desk') },
+                onClick: function () {
+                  if (item.kind === 'decision') return goToDecisions()
+                  if (item.kind === 'canon') setFanficTab('canon')
+                  if (item.kind === 'check' && item.target?.chapterSessionId && item.chapter) {
+                    return openChapter({ chapter: item.chapter, sessionId: item.target.chapterSessionId })
+                  }
+                  setSection(item.target?.page || 'desk')
+                },
               },
               h('span', { className: 'nk-badge' + (item.severity === 'blocker' ? ' accent' : ' warn') }, kindLabel[item.kind] || item.kind),
               h('span', { className: 'nk-rowbtn-title', style: { whiteSpace: 'normal' } }, item.title || ''),
@@ -1968,7 +2205,7 @@ window.__ModuleLoader__.load({
             h('div', { className: 'nk-wb-col' },
               h('section', { className: 'nk-card hero' },
                 h('div', { className: 'nk-card-head' },
-                  h('div', { className: 'nk-card-title', style: { color: 'var(--nk-accent)' } }, 'NEXT · 下一笔'),
+                  h('div', { className: 'nk-card-title', style: { color: 'var(--nk-accent)' } }, '下一笔'),
                   h('span', { className: 'nk-meta' }, session ? '第 ' + session.chapter + ' 章 · ' + stateLabel(session.state) : '还没有章节会话')),
                 h('div', { className: 'nk-h1' }, nextAction.title),
                 h('div', { className: 'nk-body', style: { marginTop: 6 } }, nextAction.detail),
@@ -1978,8 +2215,10 @@ window.__ModuleLoader__.load({
                     style: { height: 34, padding: '0 16px', fontSize: 12.5, fontWeight: 600 },
                     disabled: deskPrimary.disabled || !deskPrimary.action,
                     onClick: deskPrimary.action || undefined,
-                  }, deskPrimary.label),
-                  h('button', { type: 'button', className: 'nk-btn', style: { height: 34, padding: '0 14px', fontSize: 12.5 }, onClick: function () { load() } }, '刷新'),
+                  }, deskPrimary.label, icon('arrow')),
+                  h('button', { type: 'button', className: 'nk-btn', onClick: function () { setSection('data'); showContext.current = true } }, '查看写作依据'),
+                  draftState.recovery ? h('button', { type: 'button', className: 'nk-btn',
+                    onClick: () => setSection('chapter') }, '查看未保存的恢复副本') : null,
                   saveState.message
                     ? h('span', { className: 'nk-tiny', style: { color: saveState.phase === 'error' ? c.error : c.sub } }, saveState.message)
                     : null)),
@@ -2010,10 +2249,10 @@ window.__ModuleLoader__.load({
               h('section', { className: 'nk-card flush' },
                 h('div', { className: 'nk-card-head', style: { padding: '14px 16px 0' } },
                   h('div', { className: 'nk-card-title' }, '最近章节'),
-                  h('span', { className: 'nk-meta' }, chapters.length ? '共 ' + chapters.length + ' 章' : '还没有章节')),
+                  h('span', { className: 'nk-meta' }, chapters.length ? '共 ' + (data.history.total ?? chapters.length) + ' 章' : '还没有章节')),
                 chapters.length === 0
                   ? h('div', { className: 'nk-empty-state' }, h('div', { className: 'nk-tiny' }, '写完第一章并收尾后会出现在这里。'))
-                  : h('div', { className: 'nk-recent' }, chapters.slice(0, 8).map((item, index) => h('div', { key: index, className: 'nk-recent-row' },
+                  : h('div', { className: 'nk-recent' }, chapters.slice(0, 8).map((item, index) => h('button', { key: item.chapter, type: 'button', className: 'nk-rowbtn nk-recent-row', onClick: () => openChapter(item) },
                       h('span', { className: 'nk-recent-no' }, 'CH.' + String(item.chapter || index + 1).padStart(2, '0')),
                       h('span', { className: 'nk-recent-title' }, '第 ' + item.chapter + ' 章'),
                       h('span', { className: 'nk-recent-state' }, stateLabel(item.state) + (item.chars ? ' · ' + item.chars + ' 字' : ''))))))),
@@ -2022,17 +2261,17 @@ window.__ModuleLoader__.load({
               h('section', { className: 'nk-card' },
                 h('div', { className: 'nk-card-head' }, h('div', { className: 'nk-card-title' }, '写作依据')),
                 contexts.length === 0
-                  ? h('div', { className: 'nk-tiny' }, '还没有装配依据。开章后这里显示四段字数与 revision。')
+                  ? h('div', { className: 'nk-tiny' }, '开章后可以查看本章引用了哪些资料。')
                   : contexts.map((segment) => h('div', { key: segment.component, className: 'nk-kv' },
-                      h('span', { className: 'nk-kv-key' }, segment.component),
+                      h('span', { className: 'nk-kv-key' }, sourceLabel(segment.component)),
                       h('span', { className: 'nk-kv-val' }, segment.available
                         ? (segment.chars || 0) + '/' + (segment.budgetChars ?? '?') + ' · rev ' + (segment.revision ?? '-')
                         : '未接入')))),
               h('section', { className: 'nk-card' },
-                h('div', { className: 'nk-card-head' }, h('div', { className: 'nk-card-title' }, '五本账')),
+                h('div', { className: 'nk-card-head' }, h('div', { className: 'nk-card-title' }, '资料版本')),
                 Object.entries(ledgers).map(function ([name, entry]) {
                   return h('div', { key: name, className: 'nk-kv' },
-                    h('span', { className: 'nk-kv-key' }, name),
+                    h('span', { className: 'nk-kv-key' }, sourceLabel(name)),
                     h('span', { className: 'nk-kv-val' }, entry ? 'rev ' + (entry.revision ?? '-') : '无'))
                 })),
               session && session.verification
@@ -2169,14 +2408,14 @@ window.__ModuleLoader__.load({
                 h('div', { className: 'nk-glyph' }, '判'),
                 h('div', { className: 'nk-tiny' }, '点左边一条已拍板的决策，看它的选项、影响与改选。')))
 
-        return h('div', { className: 'nk-wb-body' + (beatPaper === 'night' ? ' nk-dark' : ''), style: beatPaper === 'sepia' ? { background: '#f4ead8' } : undefined },
+        return h('div', { className: 'nk-wb-body' },
           pageHead('决策', '本章拍过什么、还欠什么；提案必须你点头才算数。',
             h('button', { type: 'button', className: 'nk-btn', onClick: function () { reloadBeat() } }, '刷新')),
           h('div', { className: 'nk-stats' },
             pageStat('本章已拍板', committed.length),
             pageStat('待你拍板', pending.length, pending.length ? 'warn' : ''),
             pageStat('未回收线索', view ? view.openObligations : '—'),
-            pageStat('beat 版本', beatRev),
+            pageStat('决策版本', beatRev),
             pageStat('待答请求', view && view.loop ? view.loop.open : '—', view && view.loop && view.loop.open ? 'warn' : '')),
           view && view.gate && view.gate.ok === false
             ? h('div', { className: 'nk-warnbar' },
@@ -2263,12 +2502,6 @@ window.__ModuleLoader__.load({
                     return h('button', {
                       key: item[0], type: 'button', className: 'nk-btn' + (beatFilter === item[0] ? ' primary' : ''),
                       onClick: function () { setBeatFilter(item[0]) },
-                    }, item[1])
-                  }),
-                  [['default', '纸白'], ['sepia', '米黄'], ['night', '深色']].map(function (item) {
-                    return h('button', {
-                      key: item[0], type: 'button', className: 'nk-btn' + (beatPaper === item[0] ? ' primary' : ''),
-                      onClick: function () { setBeatPaper(item[0]) },
                     }, item[1])
                   })))
             : null,
@@ -3447,10 +3680,14 @@ window.__ModuleLoader__.load({
       }
 
       function dataView() {
-        if (!materialData) {
+        if (!data?.book || !materialData) {
           return h('div', { className: 'nk-wb-body' },
-            pageHead('资料与设置', '来源库、本章依据、操作日志，以及总开关与模式。'),
-            h('div', { className: 'nk-skeleton', style: { height: 160 } }))
+            pageHead('资料与设置', data?.book ? '管理作品与写作资料。' : '可以先开启工作台写入，再新建或导入作品。'),
+            h('div', { className: 'nk-wb-grid single' },
+              h('div', { className: 'nk-wb-col' },
+                workSettingsCard(),
+                data?.book ? h('div', { className: 'nk-skeleton', style: { height: 160 } })
+                  : h(LegacyImportCard, { remote, sessionId, book, onDone: () => load() }))))
         }
         const style = materialData.style || {}
         const canon = materialData.canon || {}
@@ -3489,7 +3726,7 @@ window.__ModuleLoader__.load({
         }))
         const contextRows = contexts.length
           ? [bars].concat(contexts.map(function (segment) {
-              return kv(segment.component, segment.available
+              return kv(sourceLabel(segment.component), segment.available
                 ? fmtNum(segment.chars || 0) + '/' + (segment.budgetChars ? fmtNum(segment.budgetChars) : '?') + ' · rev ' + (segment.revision ?? '-')
                 : '未接入')
             }))
@@ -3526,7 +3763,7 @@ window.__ModuleLoader__.load({
           if (ledger && adoptedRevision !== null && adoptedRevision !== undefined && currentRevision !== null) {
             verdict = String(adoptedRevision) === String(currentRevision) ? '版本号相同' : '资料有更新'
           }
-          return kv(segment.component,
+          return kv(sourceLabel(segment.component),
             '开章 rev ' + (adoptedRevision ?? '—') + ' → 当前 rev ' + (currentRevision ?? '—') + ' · ' + verdict,
             verdict === '资料有更新' ? c.warning : undefined)
         })
@@ -3570,7 +3807,7 @@ window.__ModuleLoader__.load({
           h(LegacyImportCard, { remote: remote, sessionId: sessionId, book: book, onDone: function () { load(book) } }),
           block('故事总控 runbook', runs.length ? runs.length + ' 个' : '无', runRows),
           block('来源库', sources.length + ' 份', sourceRows),
-          block('本章依据', previewData && previewData.available ? fmtNum(previewData.chars || 0) + ' 字 · ' + previewData.mode : '已装配快照', contextRows),
+          h('div', { className: 'nk-context-anchor' }, block('本章依据', previewData && previewData.available ? fmtNum(previewData.chars || 0) + ' 字 · ' + previewData.mode : '已装配快照', contextRows)),
           block('依据版本对照', '开章时 vs 现在', versionBlock),
           block('操作记录', operations.length + ' 条', operationRows),
         ]
@@ -3583,7 +3820,7 @@ window.__ModuleLoader__.load({
 
         return h('div', { className: 'nk-wb-body' },
           pageHead('资料与设置', '来源库、本章依据、操作日志，以及总开关与模式。',
-            h('button', { type: 'button', className: 'nk-btn', onClick: previewContextNow }, previewData ? '重新预览依据' : '预览依据')),
+            data?.book ? h('button', { type: 'button', className: 'nk-btn', onClick: previewContextNow }, previewData ? '重新预览依据' : '预览依据') : null),
           h('div', { className: 'nk-wb-grid' },
             h('div', { className: 'nk-wb-col' }, ...left),
             h('div', { className: 'nk-wb-col nk-wb-aside' }, ...right)))
@@ -3597,14 +3834,33 @@ window.__ModuleLoader__.load({
       }
 
       const RAIL = [
-        ['desk', '书桌', '案'],
-        ['chapter', '正文', '卷'],
-        ['beat', '决策', '判'],
-        ['fade', '记忆', '忆'],
-        ['voice', '风格', '风'],
-        ['fanfic', '同人', '同'],
-        ['data', '资料', '籍'],
+        ['desk', '书桌', '作品进度与最近章节'],
+        ['chapter', '正文', '打开章节编辑器'],
+        ['beat', '决策', '处理剧情选项与提案'],
+        ['fade', '记忆', '查找人物、事件和线索'],
+        ['voice', '风格', '文风档案与写作规则'],
+        ['fanfic', '同人', '原著、设定与证据'],
+        ['data', '资料', '工作区设置、写作依据与导入'],
       ]
+      function icon(name) {
+        const strokes = {
+          book: 'M12 6Q8 3 2 5V19Q8 17 12 20Q16 17 22 19V5Q16 3 12 6V20M16 9L19 8M16 12L19 11',
+          desk: 'M3 4H10V12H3ZM14 4H21V8H14ZM3 16H10V20H3ZM14 12H21V20H14Z',
+          chapter: 'M14 5H5Q3 5 3 7V19Q3 21 5 21H17Q19 21 19 19V11M8 16L9 12L19 2L22 5L12 15ZM16 5L19 8',
+          beat: 'M12 21V14C12 9 5 11 5 5M2 8L5 5L8 8M12 15C12 9 19 11 19 3M16 6L19 3L22 6',
+          fade: 'M14 5A2 2 0 1 0 10 5A2 2 0 1 0 14 5M7 18A2.5 2.5 0 1 0 2 18A2.5 2.5 0 1 0 7 18M22 18A2.5 2.5 0 1 0 17 18A2.5 2.5 0 1 0 22 18M7 18H17M6 16L11 7M13 7L18 16',
+          voice: 'M3 21L15 9M6 18C4 12 10 3 21 3C20 9 19 12 16 14L12 14L13 16Q11 18 6 18Z',
+          fanfic: 'M15 12A6.5 6.5 0 1 0 2 12A6.5 6.5 0 1 0 15 12M22 12A6.5 6.5 0 1 0 9 12A6.5 6.5 0 1 0 22 12',
+          data: 'M3 5H10L12 8H21V19H3ZM3 10H21',
+          settings: 'M3 7H8M12 7H21M3 17H13M17 17H21M12 7A2 2 0 1 0 8 7A2 2 0 1 0 12 7M17 17A2 2 0 1 0 13 17A2 2 0 1 0 17 17',
+          refresh: 'M20 10A8 8 0 1 0 19 16M20 4V10H14',
+          spark: 'M10 4Q11 12 18 13Q11 14 10 21Q9 14 2 13Q9 12 10 4ZM19 2V8M16 5H22',
+          arrow: 'M4 12H20M14 6L20 12L14 18',
+        }
+        return h('svg', { className: 'nk-icon', viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor',
+          strokeWidth: 1.75, strokeLinecap: 'round', strokeLinejoin: 'round', 'aria-hidden': true },
+          h('path', { d: strokes[name] }))
+      }
 
       const sectionCopy = {
         chapter: ['正文', '还没有作品；先建书，正文页才有章节归属。'],
@@ -3621,13 +3877,7 @@ window.__ModuleLoader__.load({
           h('div', { className: 'nk-wb-col' },
             h('section', { className: 'nk-card' },
               h('div', { className: 'nk-card-head' }, h('div', { className: 'nk-card-title' }, '新建作品'), h('span', { className: 'nk-meta' }, 'kit 原生')),
-              h('div', { className: 'nk-import-row' },
-                h('input', {
-                  className: 'nk-input', value: newBookName, placeholder: '作品名，例如：长夜行',
-                  onChange: function (event) { setNewBookName(event.target.value) },
-                  onKeyDown: function (event) { if (event.key === 'Enter') createBookNow() },
-                }),
-                h('button', { type: 'button', className: 'nk-btn primary', disabled: workBusy || !newBookName.trim(), onClick: createBookNow }, '新建作品')),
+              bookForm(),
               h('div', { className: 'nk-tiny', style: { marginTop: 8 } }, '建书后本页内容才会出现；五件旧数据可在书桌「继承导入」。'),
               workMessage ? h('div', { className: 'nk-tiny', style: { marginTop: 6, color: c.sub } }, workMessage) : null),
             h('div', { className: 'nk-option-foot', style: { marginTop: 10 } },
@@ -3674,15 +3924,20 @@ window.__ModuleLoader__.load({
           diff('原文', before), diff('当前稿', after))
       }
 
-      const pageView = section === 'chapter' ? h('div', { style: { display: 'flex', gap: 0, flex: 1, minHeight: 0 } },
-          h('div', { style: { width: 200, flexShrink: 0, borderRight: '1px solid ' + c.border, padding: '14px 10px', overflowY: 'auto' } },
+      const pageView = section === 'chapter' ? h('div', { className: 'nk-chapter', 'data-pane': chapterPane },
+          h('div', { className: 'nk-chapter-actions' },
+            [['list', '章节目录'], ['notes', '写作依据']].map(([key, label]) => h('button', {
+              key, type: 'button', className: 'nk-btn', 'aria-expanded': chapterPane === key,
+              onClick: () => setChapterPane(chapterPane === key ? '' : key),
+            }, label)) ),
+          h('div', { className: 'nk-chapter-list' },
             h('div', { className: 'nk-card-title', style: { padding: '0 4px 8px' } }, '章节'),
             ((data && data.history && Array.isArray(data.history.chapters)) ? data.history.chapters : []).length
               ? ((data && data.history && Array.isArray(data.history.chapters)) ? data.history.chapters : []).map(function (item) {
                   const active = session && Number(item.chapter) === Number(session.chapter)
                   return h('button', {
                     key: item.chapter, type: 'button',
-                    className: 'nk-rowbtn' + (active ? ' active' : ''),
+                    className: 'nk-rowbtn' + (active ? ' active' : ''), 'aria-current': active ? 'true' : undefined,
                     style: { borderRadius: 8, borderBottom: 0, padding: '8px 10px' },
                     onClick: function () { openChapter(item) },
                   },
@@ -3694,11 +3949,17 @@ window.__ModuleLoader__.load({
               type: 'button', className: 'nk-btn', style: { width: '100%', marginTop: 8 },
               onClick: function () { setSection('desk') },
             }, '回书桌开新章')),
-          h('div', { style: { flex: 1, minWidth: 0, padding: '10px 14px', display: 'flex', flexDirection: 'column', minHeight: 0 } },
-            pageHead('正文', session?.readOnly ? '只读原文。选择修订后会另建草稿，收尾时才会替换正文。' : '保存后旧检查作废，检查通过再收尾。'),
-            h('div', { style: { display: 'flex', alignItems: 'center', gap: 8, marginBottom: 6 } },
-              h('span', { style: faint }, session?.readOnly ? '只读 · ' + draftState.chars + ' 字' : draft ? `正文 v${draft.version} · ${draftState.loaded ? draftState.chars : (draft.chars ?? '?')} 字` : '还没有正文草稿'),
-              h('span', { style: { color: draftState.dirty ? c.error : c.faint, fontSize: 11 } }, draftState.dirty ? '未保存' : (draftState.loaded && !session?.readOnly && saveState.phase !== 'error' ? '已保存' : '')),
+          h('div', { className: 'nk-editor' },
+            !session ? h('div', { className: 'nk-start-chapter' },
+              h('div', { className: 'nk-h2' }, '开始写第 ' + workbenchNextChapter + ' 章'),
+              h('p', { className: 'nk-body' }, '开章后就能编辑正文。也可以从章节目录打开已有章节。'),
+              h('button', { type: 'button', className: 'nk-btn primary', disabled: deskPrimary.disabled,
+                onClick: deskPrimary.action || undefined }, deskPrimary.label)) : null,
+            session ? pageHead('正文', session?.readOnly ? '只读原文。选择修订后会另建草稿，收尾时才会替换正文。' : '保存后旧检查作废，检查通过再收尾。') : null,
+            !session ? (saveState.message ? h('div', { role: 'status' }, saveState.message) : null)
+              : h('div', { className: 'nk-editor-actions' },
+              h('span', { style: faint }, session?.readOnly ? '只读 · ' + draftState.chars + ' 字' : draft ? `正文 v${draft.version} · ${draftState.loaded ? draftState.chars : (draft.chars ?? '?')} 字` : (draftState.loaded ? draftState.chars + ' 字' : '读取草稿中…')),
+              h('span', { style: { color: draftState.dirty ? c.error : c.faint, fontSize: 11 } }, draftState.dirty ? '未保存' : (draftState.loaded && draftState.version > 0 && !session?.readOnly && !saveState.message && saveState.phase !== 'error' ? '已保存' : '')),
               h('span', { style: { marginLeft: 'auto', color: saveState.phase === 'error' ? c.error : c.sub, fontSize: 11 } }, saveState.message),
               h('button', {
                 type: 'button',
@@ -3707,19 +3968,14 @@ window.__ModuleLoader__.load({
                 style: { appearance: 'none', border: '1px solid ' + c.border, background: 'transparent', color: c.sub, borderRadius: 6, padding: '3px 8px', fontSize: 11, cursor: session ? 'pointer' : 'default', fontFamily: 'inherit' },
               }, '重新载入'),
               session?.readOnly ? h('button', {
-                type: 'button', className: 'nk-btn primary', disabled: !draftState.loaded || !draftState.hash || startPhase === 'starting',
+                type: 'button', className: 'nk-btn primary', disabled: writingOff || !draftState.loaded || !draftState.hash || startPhase === 'starting',
                 onClick: function () { startChapterFromDesk(data.book, session.chapter, draftState.hash) },
               }, '修订本章') : h('button', {
                 type: 'button',
-                disabled: !draftState.dirty || !session || saveState.phase === 'saving',
+                className: 'nk-btn primary', disabled: writingOff || !draftState.dirty || !session || saveState.phase === 'saving',
                 onClick: function () { saveDraft() },
-                style: {
-                  appearance: 'none', border: '1px solid ' + (draftState.dirty && session ? c.brand : c.border),
-                  background: draftState.dirty && session ? c.layer : 'transparent', color: draftState.dirty && session ? c.text : c.faint,
-                  borderRadius: 6, padding: '3px 10px', fontSize: 11.5, cursor: draftState.dirty && session ? 'pointer' : 'default', fontFamily: 'inherit',
-                },
               }, saveState.phase === 'saving' ? '保存中…' : '保存草稿（Ctrl S）')),
-            draftState.recovery ? h('details', { style: { maxHeight: '36%', overflow: 'auto' } },
+            draftState.recovery ? h('details', { open: true, style: { maxHeight: '36%', overflow: 'auto' } },
               h('summary', null, '发现未保存的恢复副本 · ' + draftState.recovery.at),
               h('pre', { style: { whiteSpace: 'pre-wrap' } }, draftState.recovery.text),
               h('button', {
@@ -3732,10 +3988,10 @@ window.__ModuleLoader__.load({
                 },
               }, '载入副本，暂不保存')) : null,
             draftComparison(),
-            typeof remote.getDraft === 'function'
+            !session ? null : typeof remote?.getDraft === 'function'
               ? h('textarea', {
                   ref: draftRef,
-                  readOnly: !session || !draftState.loaded || session.readOnly || ['committing', 'completed', 'aborted'].includes(session.state),
+                  readOnly: writingOff || !session || !draftState.loaded || session.readOnly || ['committing', 'completed', 'aborted'].includes(session.state),
                   value: draftState.loaded ? draftState.text : '',
                   placeholder: '在这里写本章正文；保存后旧检查作废。',
                   spellCheck: false,
@@ -3756,7 +4012,7 @@ window.__ModuleLoader__.load({
                   style: {
                     flex: 1, width: '100%', minHeight: 220, resize: 'none', boxSizing: 'border-box',
                     border: '1px solid ' + c.border, borderRadius: 8, background: c.base, color: c.text,
-                    fontFamily: 'inherit', fontSize: 13, lineHeight: 1.8, padding: 10,
+                    fontFamily: 'inherit', fontSize: 16, lineHeight: 1.95, padding: 18,
                   },
                 })
               : h('pre', {
@@ -3790,11 +4046,11 @@ window.__ModuleLoader__.load({
                 }))
             })(),
           ),
-          h('div', { style: { width: 260, flexShrink: 0, borderLeft: '1px solid ' + c.border, padding: '10px 12px', overflowY: 'auto' } },
+          h('div', { className: 'nk-chapter-notes' },
             h('div', { style: { ...faint, marginBottom: 4 } }, '写作依据'),
             (data && data.contexts ? data.contexts : []).map(function (segment) {
               return h('div', { key: segment.component, style: { ...row, borderBottom: 'none', padding: '3px 0' } },
-                h('span', { style: small }, segment.component),
+                h('span', { style: small }, sourceLabel(segment.component)),
                 h('span', { style: { color: segment.available ? c.sub : c.faint, fontSize: 11.5 } },
                   segment.available ? `${segment.chars}/${segment.budgetChars ?? '?'} · rev ${segment.revision ?? '-'}` : '未接入'),
               )
@@ -3802,7 +4058,7 @@ window.__ModuleLoader__.load({
             h('div', { style: { ...faint, margin: '10px 0 4px' } }, '账本'),
             (data && data.ledgers ? Object.entries(data.ledgers) : []).map(function ([name, value]) {
               return h('div', { key: name, style: { ...row, borderBottom: 'none', padding: '2px 0' } },
-                h('span', { style: small }, name),
+                h('span', { style: small }, sourceLabel(name)),
                 h('span', { style: { color: value ? c.sub : c.faint, fontSize: 11.5 } }, value ? `rev ${value.revision ?? '-'}` : '无'),
               )
             }),
@@ -3841,52 +4097,59 @@ window.__ModuleLoader__.load({
         : dataView()
 
       // 唯一入口：左竖栏切页，主区只放当前页。没有页签条，也没有第二个面板。
-      return h('div', { className: 'nk-wb nk-tone-' + skinTone },
-        h('nav', { className: 'nk-rail' },
+      return h('div', { className: 'nk-frame' }, h('div', { className: 'nk-wb nk-tone-' + skinTone },
+        h('nav', { className: 'nk-rail', 'aria-label': '小说工作台导航' },
           h('div', { className: 'nk-rail-brand' },
-            h('div', { className: 'nk-rail-seal' }, '说'),
+            h('div', { className: 'nk-rail-seal' }, icon('book')),
             h('div', { className: 'nk-rail-name' }, '小说工作台')),
-          RAIL.map(function (item) {
-            const key = item[0]
+          RAIL.map(function ([key, label, hint]) {
+            const note = key === 'chapter' && draftState.dirty ? '未保存' : sectionDot[key] ? '有待处理事项' : ''
             return h('button', {
-              key,
-              type: 'button',
+              key, type: 'button', title: hint + (note ? ' · ' + note : ''),
+              'aria-current': section === key ? 'page' : undefined,
+              'aria-description': note || hint,
               className: 'nk-rail-item' + (section === key ? ' active' : ''),
-              onClick: function () { setSection(key) },
-            }, h('span', { className: 'nk-rail-glyph' }, item[2]), item[1], sectionDot[key] ? h('span', { className: 'nk-rail-dot' }) : null)
+              onClick: () => setSection(key),
+            }, icon(key), label, note ? h('span', { className: 'nk-rail-dot' }) : null)
           }),
           h('div', { className: 'nk-rail-foot' },
-            h('div', { className: 'nk-rail-hint' }, (book || (data && data.book)) ? (book || (data && data.book)) : '还没有选择作品'),
-            h('button', { type: 'button', className: 'nk-btn', onClick: function () { setSection('data') } }, '工作区设置'))),
-        h('div', { className: 'nk-wb-main' },
+            h('button', { type: 'button', className: 'nk-settings-link', title: '工作区设置', 'aria-label': '工作区设置',
+              onClick: function () { setSection('data') } }, icon('settings'), h('span', null, '工作区设置')))),
+        h('div', { className: 'nk-wb-main', ref: mainRef },
           h('div', { className: 'nk-wb-head' },
             h('div', { style: { minWidth: 0, display: 'flex', flexDirection: 'column', gap: 3 } },
-              h('div', { className: 'nk-wb-eyebrow' }, 'NOVEL WORKBENCH'),
+              h('div', { className: 'nk-wb-eyebrow' }, data?.book ? (data.settings?.mode === 'fanfic' ? '同人作品' : '原创作品') : '我的书库'),
               h('div', { style: { display: 'flex', alignItems: 'center', gap: 10, minWidth: 0 } },
-                h('div', { className: 'nk-wb-title' }, (data && data.book) || '小说工作台'),
+                h('div', { className: 'nk-wb-title', title: data?.book || '' }, (data && data.book) || '小说工作台'),
                 data && data.session
                   ? h('span', { className: 'nk-wb-status' }, h('b', null, '第 ' + data.session.chapter + ' 章'), h('span', null, '·'), h('span', null, data.session.readOnly ? '只读' : stateLabel(data.session.state)))
-                  : h('span', { className: 'nk-wb-status' }, '无活动会话'))),
+                  : null)),
             h('div', { className: 'nk-wb-head-actions' },
-              h('div', { className: 'nk-chipline', title: '底色', style: { flexShrink: 0 } },
-                h('span', { className: 'nk-meta', style: { alignSelf: 'center' } }, '底色'),
-                [['paper', '纸白'], ['sepia', '米黄'], ['dark', '深色']].map(function (item) {
+              sessionControl(),
+              h('div', { className: 'nk-tones', role: 'group', 'aria-label': '工作台底色' },
+                [['paper', '纸白'], ['sepia', '米黄'], ['dark', '深色']].map(function ([tone, name]) {
                   return h('button', {
-                    key: item[0], type: 'button', className: 'nk-btn' + (skinTone === item[0] ? ' primary' : ''),
-                    title: '底色 · ' + item[1],
-                    style: { minWidth: 34, padding: '0 6px' },
-                    onClick: function () { setSkinTone(item[0]) },
-                  }, item[1])
+                    key: tone, type: 'button', className: 'nk-tone-choice ' + tone,
+                    title: name, 'aria-label': name, 'aria-pressed': skinTone === tone,
+                    onClick: () => setSkinTone(tone),
+                  })
                 })),
               books.length
                 ? h('select', {
-                    className: 'nk-select',
+                    className: 'nk-select', 'aria-label': '切换作品',
                     value: book || (data && data.book) || '',
                     onChange: function (event) { requestBookSwitch(event.target.value) },
                     style: { width: 'auto', height: 30, margin: 0, fontSize: 12, padding: '0 8px' },
                   }, books.map((name) => h('option', { key: name, value: name }, name)))
                 : null,
-              h('button', { type: 'button', className: 'nk-btn', onClick: function () { load() } }, state.phase === 'refreshing' ? '…' : '刷新'))),
+              h('button', { type: 'button', className: 'nk-btn nk-refresh', 'aria-label': '刷新', title: '刷新',
+                disabled: workBusy || startPhase === 'starting' || state.phase === 'refreshing',
+                onClick: function () { load() } }, icon('refresh')))),
+          writingOff ? h('div', { className: 'nk-access' },
+            h('div', null, h('strong', null, '工作台只读'), h('span', null, '开启当前配置的写入权限，才能建书和保存。AI 工具需单独开启。')),
+            h('button', { type: 'button', className: 'nk-btn primary', disabled: workBusy,
+              onClick: () => changeGate('master', true) }, workBusy ? '正在开启…' : '开启工作台写入', icon('arrow'))) : null,
+          gateMessage ? h('div', { className: 'nk-gate-error', role: 'alert' }, gateMessage) : null,
           state.error ? h('div', { style: { color: c.error, padding: '8px 22px', fontSize: 12 } }, state.error) : null,
           pendingBook
             ? h('div', { className: 'nk-warnbar' },
@@ -3907,44 +4170,26 @@ window.__ModuleLoader__.load({
                   h('div', { className: 'nk-skeleton', style: { height: 84 } }),
                   h('div', { className: 'nk-skeleton', style: { height: 120 } }),
                   h('div', { className: 'nk-skeleton', style: { height: 200 } })))
-            : !(data && (data.book || books.length)) && section === 'desk'
+            : !data ? null
+            : !(data.book || books.length) && section === 'desk'
               ? h('div', { className: 'nk-wb-body' },
-                  pageHead('开始一本作品', '先建一本自己的书，或把五件旧数据继承进来；建书后风格/同人页才会出现对应导入入口。'),
+                  pageHead('开始一本作品', '先建书，再开章。你可以随时添加文风样本或同人原著。'),
                   h('div', { className: 'nk-wb-grid' },
                     h('div', { className: 'nk-wb-col' },
-                      h('section', { className: 'nk-card' },
-                        h('div', { className: 'nk-card-head' },
-                          h('div', { className: 'nk-card-title' }, '新建作品'),
-                          h('span', { className: 'nk-meta' }, 'kit 原生')),
-                        h('div', { className: 'nk-import-row' },
-                          h('input', {
-                            className: 'nk-input', value: newBookName, placeholder: '作品名，例如：长夜行',
-                            onChange: function (event) { setNewBookName(event.target.value) },
-                            onKeyDown: function (event) { if (event.key === 'Enter') createBookNow() },
-                          }),
-                          h('button', { type: 'button', className: 'nk-btn primary', disabled: workBusy || !newBookName.trim(), onClick: createBookNow }, '新建作品')),
-                        h('div', { className: 'nk-tiny', style: { marginTop: 8 } },
-                          '建书只创建 kit 自己的账本与正文目录，不依赖 beat/fade/voice/fanfic/conductor。'),
-                        workMessage ? h('div', { className: 'nk-tiny', style: { marginTop: 6, color: c.sub } }, workMessage) : null),
-                      h(LegacyImportCard, { remote: remote, sessionId: sessionId, book: book, onDone: function () { load(book) } }),
-                      h('section', { className: 'nk-card' },
-                        h('div', { className: 'nk-card-head' }, h('div', { className: 'nk-card-title' }, '建书之后')),
-                        h('div', { className: 'nk-tiny', style: { lineHeight: 1.8, whiteSpace: 'pre-line' } },
-                          '· 书桌：开章、写正文、收尾。' + '\n' +
-                          '· 风格页：导入一本作品学文风，确认档案后可生成写前简报。' + '\n' +
-                          '· 同人页：导入原著、抽取 canon，逐条确认后才会进写作依据。' + '\n' +
-                          '· 资料页：继承导入、runbook、备份与全书分析。'))),
-                    h('div', { className: 'nk-wb-col nk-wb-aside' },
-                      h('section', { className: 'nk-card' },
-                        h('div', { className: 'nk-card-head' }, h('div', { className: 'nk-card-title' }, '从这里开始')),
-                        h('div', { className: 'nk-tiny', style: { lineHeight: 1.9, whiteSpace: 'pre-line' } },
-                          '1. 在上方输入作品名，点「新建作品」。' + '\n' +
-                          '2. 书桌点「开第 1 章」，在正文页写稿。' + '\n' +
-                          '3. 写完后收尾，kit 会沉淀决策、记忆与收据。' + '\n' +
-                          '4. 想学文风/写同人，再分别去风格页/同人页导入。')))))
-              : !(data && (data.book || books.length))
+                      h('section', { className: 'nk-card hero' },
+                        h('div', { className: 'nk-h1' }, '你的第一本书叫什么？'),
+                        bookForm(),
+                        h('div', { className: 'nk-tiny', style: { marginTop: 10 } }, '作品会保存在当前工作区，建书不会生成正文。'),
+                        workMessage ? h('div', { role: 'status', className: 'nk-body' }, workMessage) : null),
+                      h(LegacyImportCard, { remote, sessionId, book, onDone: () => load() })),
+                    h('section', { className: 'nk-card' },
+                      h('div', { className: 'nk-card-title' }, '建书后可以做什么'),
+                      h('p', { className: 'nk-body' }, '在书桌安排场景，或直接打开正文写第一章。'),
+                      h('p', { className: 'nk-body' }, '在决策页选择故事走向，在记忆页查前文。'),
+                      h('div', { className: 'nk-body' }, '需要 AI 协助时，在上方开启本会话工具，再回到聊天。'))))
+              : !(data.book || books.length) && section !== 'data'
                 ? noBookPage
-                : pageView))
+                : pageView)))
     }
 
     return {

@@ -46,7 +46,7 @@ const host = await import('../index.js')
 check('Host index 可导入', () => {
   assert.equal(host.name, 'novel-kit')
   assert.equal(typeof host.apply, 'function')
-  assert.deepEqual(host.inject, ['tools', 'commands', 'workingDirectory'])
+  assert.deepEqual(host.inject, ['tools', 'commands', 'workingDirectory', 'agents'])
   return 'apply/inject ok'
 })
 const hostTools = await import('../lib/host/tools.js')

@@ -290,6 +290,41 @@ await probe('staleSettings', async () => {
     },
   ]
 })
+await probe('startupRecovery', async () => {
+  let reads = 0
+  await mount({
+    getSnapshot: ({ book }) => {
+      if (++reads === 1) throw Error('会话尚未加载或已关闭，请重新打开会话后重试。')
+      return snap(book)
+    },
+  })
+  assert.ok(reads >= 3)
+  assert.equal(calls.some(([name]) => name.startsWith('save')), false)
+  return [false, { reads }]
+})
+await probe('switchToChatDuringSave', async () => {
+  const d = deferred()
+  let backup = null
+  await mount({
+    saveDraft: () => d.promise,
+    saveRecoveryDraft: req => {
+      backup = req
+      return { ok: true, hash: 'recovered' }
+    },
+  })
+  input(editor(), '即将保存')
+  click(btn('保存草稿（Ctrl S）'))
+  await waitFor(() => calls.some(([name]) => name === 'saveDraft'))
+  input(editor(), '正式保存期间追加')
+  root.unmount()
+  root = null
+  d.release({ ok: true, draft: { version: 2, hash: 'latest', chars: 4 } })
+  await waitFor(() => backup)
+  assert.equal(backup.text, '正式保存期间追加')
+  assert.equal(backup.expectedVersion, 2)
+  assert.equal(backup.expectedDraftHash, 'latest')
+  return [false, { backedUp: true }]
+})
 await probe('sevenPages', async () => {
   await mount()
   const pages = []
@@ -392,6 +427,19 @@ await probe('checkpoint', async () => {
   assert.equal(editor().value, '尚未保存的恢复稿')
   assert.ok(!btn('载入副本，暂不保存'))
   return [false, { recovered: true }]
+})
+await probe('leaveBeforeTimer', async () => {
+  await mount(link)
+  const original = editor().value
+  input(editor(), '切回聊天前的最后一句')
+  await mount(link)
+  await waitFor(() => btn('载入副本，暂不保存'))
+  assert.equal(editor().value, original)
+  click(btn('载入副本，暂不保存'))
+  assert.equal(editor().value, '切回聊天前的最后一句')
+  assert.ok(dirty())
+  assert.ok(!calls.some(([name]) => name === 'saveDraft'))
+  return [false, { originalKept: true }]
 })
 await probe('newBookLosesDraft', async () => {
   await mount(link)

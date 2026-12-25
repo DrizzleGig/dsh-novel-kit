@@ -1,8 +1,8 @@
 # dsh-novel-kit
 
-[![npm version](https://img.shields.io/npm/v/dsh-novel-kit)](https://www.npmjs.com/package/dsh-novel-kit)
-[![license](https://img.shields.io/badge/license-MIT-blue)](https://github.com/DrizzleGig/dsh-novel-kit/blob/main/LICENSE)
-[![stars](https://img.shields.io/github/stars/DrizzleGig/dsh-novel-kit.svg?style=social)](https://github.com/DrizzleGig/dsh-novel-kit/stargazers)
+[![npm](https://img.shields.io/npm/v/dsh-novel-kit.svg)](https://www.npmjs.com/package/dsh-novel-kit)
+[![license](https://img.shields.io/npm/l/dsh-novel-kit.svg)](https://github.com/DrizzleGig/dsh-novel-kit/blob/main/LICENSE)
+[![GitHub stars](https://img.shields.io/github/stars/DrizzleGig/dsh-novel-kit.svg?style=social)](https://github.com/DrizzleGig/dsh-novel-kit/stargazers)
 
 把写小说需要的东西，放进一张自己的工作台。
 
@@ -12,9 +12,9 @@ dsh-novel-kit 是一款独立小说工作台。它把剧情决策、长篇记忆
 
 ## 版本口径
 
-当前版本 `0.7.7`。升级前请备份整个工作区，详见[书稿保护与旧版兼容](docs/COEXIST.md)。
+当前版本 `0.7.8`。升级前请备份整个工作区，详见[书稿保护与旧版兼容](docs/COEXIST.md)。
 
-0.7 是独立小说工作台的第一个正式版本。dsh-novel-kit 以独立工作台的形式原生实现各项创作能力，不依赖其他小说插件。0.7.1 修复 fanfic 继承导入的原生 canon 绑定、headless 工作区、conductor 共存边界与任务卡/工具输出问题，并补上章节映射、导入回滚与 operationId 幂等；0.7.2 修正 README 版本口径；0.7.3 补 README 徽章。
+本版改进分屏写作和侧栏导航。开章后直接进入正文，点击最近章节可以回到对应章节。刚打完字就切回对话时，工作台会立即尝试写出恢复副本。返回后可点「载入副本」核对内容，再按 Ctrl+S 保存。强制退出或磁盘写入失败仍可能丢失未保存的内容。
 
 旧版写作资料可以通过一次性只读继承导入。导入仅用于接收已有资料，不会建立持续联系，也不会反向修改原资料。
 
@@ -34,16 +34,19 @@ dsh-novel-kit 是一款独立小说工作台。它把剧情决策、长篇记忆
 
 ## 快速开始
 
-安装后，在会话里：
+1. 打开已有对话，点击顶部「小说工作台」。分屏时可从「更多会话视图」中找到入口。DSH 0.3.0-rc.4 的空白会话可能暂不显示这排标签。
+2. 首次使用时，点「开启工作台写入」。这是当前 DSH 配置的总开关。输入作品名，点「新建作品」，从书桌开章即可手写。
+3. 需要 AI 调用小说工具时，再点「开启本会话 AI 工具」。关闭总开关会撤销所有会话的小说工具授权，重新开启后需要逐个会话授权。
+
+也可以在会话里逐条执行命令。
 
 ```text
-/novel master on      # 打开总开关（默认关）
-/novel on             # 只对本会话开放
+/novel master on
+/novel on
+/novel status
 ```
 
-打开「小说工作台」→ **书桌** → 输入作品名点「新建作品」→ **正文** 开始写第一章。
-
-不需要一次完成所有准备。可以先建立作品、开始写作，再逐步补充其他内容。
+第一条开启工作台写入，第二条允许本会话调用小说工具，第三条查询状态。只想手写时可以跳过第二条。
 
 ## 工作台各页
 
@@ -99,7 +102,7 @@ dsh-novel-kit 是一款独立小说工作台。它把剧情决策、长篇记忆
 需要 DeepSeek Harness。工作台可独立安装，其他小说插件均为可选。
 
 ```bash
-dsh plugin --profile web add dsh-novel-kit@0.7.7
+dsh plugin --profile web add dsh-novel-kit@0.7.8
 ```
 
 web 是示例 profile；桌面端按实际 profile 替换。安装后重启 Harness，打开「小说工作台」。

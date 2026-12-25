@@ -9,6 +9,7 @@ import { apply } from '../index.js'
 // 总开关偏好写到临时 DSH_HOME，不碰真实 profile。
 const dshHome = mkdtempSync(path.join(os.tmpdir(), 'kit-home-'))
 process.env.DSH_HOME = dshHome
+process.env.DSH_NOVEL_KIT_STATE_DIR = path.join(dshHome, 'novel-kit')
 
 function fakeHost({ root = null } = {}) {
   const tools = []
@@ -144,6 +145,12 @@ test('/novel mode：写项目设置，非法模式拒绝', async () => {  const 
   assert.equal(bad.kind, 'error')
   assert.match(bad.text, /mode 只能是/)
 
+  await command.handler({ agent, rawInput: 'master off' })
+  const denied = await command.handler({ agent, rawInput: 'mode fanfic 长夜行' })
+  assert.equal(denied.kind, 'error')
+  assert.match(denied.text, /总开关/)
+  assert.equal(existsSync(path.join(root, '.dsh-novel-kit')), false)
+  await command.handler({ agent, rawInput: 'master on' })
   const ok = await command.handler({ agent, rawInput: 'mode fanfic 长夜行' })
   assert.equal(ok.kind, 'success')
   assert.match(ok.text, /同人/)
@@ -163,3 +170,47 @@ test('/novel mode：写项目设置，非法模式拒绝', async () => {  const 
 })
 
 
+
+test('DSH 0.3 会话工具按 Agent 隐藏，已打开的会话、后开会话和热卸载分别处理', async () => {
+  const { ctx, commands, tools } = fakeHost()
+  const blocked = new Map()
+  function scoped(id) {
+    return {
+      session: { id },
+      ctx: {
+        tools: {
+          restrict({ deny }) {
+            assert.ok(!blocked.has(id), '同一会话只挂一次限制')
+            blocked.set(id, deny)
+            return () => blocked.delete(id)
+          },
+        },
+      },
+    }
+  }
+  const a = scoped('A'), b = scoped('B')
+  const get = ctx.get
+  ctx.get = key => key === 'agents' ? { list: () => [a] } : get(key)
+  const listeners = {}
+  ctx.on = (key, fn) => { listeners[key] = fn; return () => { delete listeners[key] } }
+  const cleanups = []
+  ctx.effect = fn => cleanups.push(fn())
+  await apply(ctx)
+  listeners['agent/created']({ agent: b })
+  assert.deepEqual(blocked.get('A'), tools.map(t => t.definition.name))
+  assert.equal(blocked.get('B').length, 8)
+  const run = (agent, rawInput) => commands[0].handler({ agent, rawInput })
+  await run(a, 'master on')
+  await run(a, 'on')
+  assert.ok(!blocked.has('A') && blocked.has('B'))
+  await run(a, 'off')
+  await run(a, 'off')
+  assert.equal(blocked.size, 2)
+  await run(b, 'on')
+  await run(b, 'master off')
+  assert.equal(blocked.size, 2)
+  listeners['agent/disposed']({ agent: a })
+  assert.ok(!blocked.has('A') && blocked.has('B'))
+  for (const cleanup of cleanups.reverse()) cleanup?.()
+  assert.equal(blocked.size, 0)
+})

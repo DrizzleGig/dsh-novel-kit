@@ -1,0 +1,171 @@
+// 用本机 React 18 和无头 Edge 验证真实布局、Remote、落盘和重开。只替换 DSH 槽位和传输层。
+import { createRequire } from 'node:module'
+import fs from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
+import assert from 'node:assert/strict'
+import { fileURLToPath } from 'node:url'
+
+const repo = fileURLToPath(new URL('../', import.meta.url))
+const root = fs.mkdtempSync(path.join(os.tmpdir(), 'kit-sidebar-'))
+process.env.DSH_NOVEL_KIT_STATE_DIR = path.join(root, 'profile')
+delete process.env.DSH_NOVEL_KIT_ALLOW_LEGACY
+const { default: Remote } = await import('../lib/host/remote.js')
+const { createGate } = await import('../lib/host/gate.js')
+const { REMOTE_METHOD_SPECS } = await import('../lib/host/remote-contract.js')
+const { chromium } = createRequire(process.env.KIT_PLAYWRIGHT_PACKAGE || import.meta.url)('playwright')
+const react = createRequire(process.env.KIT_REACT_PACKAGE || import.meta.url)
+const gate = createGate({ initialMaster: false })
+const remote = Object.assign(Object.create(Remote.prototype), {
+  ctx: { get: key => key === 'novelKitGate' ? gate : null },
+  agent: id => ({ id }), rootOf: async () => root,
+})
+const out = path.join(repo, '.tmp', 'sidebar')
+fs.mkdirSync(out, { recursive: true })
+const browser = await chromium.launch({ channel: 'msedge', headless: true, args: ['--disable-gpu'] })
+const page = await browser.newPage({ viewport: { width: 1280, height: 820 } })
+page.setDefaultTimeout(60000)
+const log = console.log
+const errors = [], calls = []
+page.on('pageerror', err => { errors.push(err.message); log(err.message) })
+page.on('console', msg => { if (msg.type() === 'error') log(msg.text().slice(0, 160)) })
+const methods = REMOTE_METHOD_SPECS.map(([name]) => name)
+await page.exposeFunction('invoke', async (name, session, input) => {
+  assert.ok(methods.includes(name))
+  calls.push(name)
+  try {
+    return { ok: true, value: await remote[name](session, input) }
+  } catch (error) {
+    return { ok: false, error: { message: error.message } }
+  }
+})
+const L = q => page.locator(q)
+const btn = name => page.getByRole('button', { name, exact: true })
+const nav = label => L('.nk-rail-item').filter({ hasText: label })
+const edit = L('.nk-editor textarea')
+const shot = async name => {
+  log('截图', name)
+  const clip = await L('#app').boundingBox()
+  await page.screenshot({ clip, path: path.join(out, name + '.png') })
+}
+const wait = fn => page.waitForFunction(fn)
+const open = async () => {
+  await page.goto('about:blank')
+  await page.setContent('<style>body{margin:0;--dsw-alias-label-primary:#262625;--dsw-alias-bg-base:white;font-family:"Microsoft YaHei",sans-serif}#app{display:flex;flex-direction:column;height:820px;max-width:100%;overflow:auto}#view{display:flex;flex-direction:column;flex:1 0 auto}</style><div id="app"><div id="view"></div></div>')
+  for (const lib of ['react', 'react-dom']) {
+    const base = path.dirname(react.resolve(lib + '/package.json'))
+    await page.addScriptTag({ path: path.join(base, 'umd', lib + '.production.min.js') })
+  }
+  await page.evaluate(() => { window.__ModuleLoader__ = { load: def => { window.plugin = def } } })
+  await page.addScriptTag({ path: path.join(repo, 'client.js') })
+  await page.evaluate(async names => {
+    const api = Object.fromEntries(names.map(k => [k, (id, input) => window.invoke(k, id, input)]))
+    const plugin = window.plugin.factory(() => window.React)
+    await plugin.apply({
+      effect: f => f(), get: () => api, remote: { $mount: async () => {} },
+      slots: {
+        inject: (_, f) => f(),
+        register(view, component) {
+          window.ReactDOM.createRoot(document.getElementById('view')).render(
+            window.React.createElement(component, view.inject('isolated')))
+        },
+      },
+    })
+  }, methods)
+  await L('.nk-wb-body .nk-h2, .nk-editor').first().waitFor()
+}
+const resize = async (width, height = 820) => {
+  await L('#app').evaluate((el, [w, h]) => { el.style.width = w + 'px'; el.style.height = h + 'px' }, [width, height])
+}
+const book = '雾港来信'
+const text = '下船前，林舟又看了一眼那封没有邮戳的信。'
+const metrics = async () => page.evaluate(() => {
+  const width = s => Math.round(document.querySelector(s)?.getBoundingClientRect().width || 0)
+  const overflow = [...document.querySelectorAll('.nk-wb, .nk-wb-main, .nk-wb-body, .nk-editor, .nk-rail')].map(e => e.scrollWidth - e.clientWidth)
+  return { width: width('#app'), editor: width('textarea'), overflow: Math.max(...overflow) }
+})
+try {
+  await open()
+  await shot('start')
+  await btn('工作区设置').click()
+  await L('.nk-settings').waitFor()
+  await page.getByLabel('作品名', { exact: true }).fill(book)
+  assert.ok(await btn('新建作品').isDisabled())
+  await btn('开启工作台写入').click()
+  await btn('开启本会话 AI 工具').waitFor()
+  assert.equal(gate.isOn({ id: 'isolated' }), false)
+  await btn('开启本会话 AI 工具').click()
+  await btn('关闭本会话 AI 工具').waitFor()
+  assert.ok(gate.isOn({ id: 'isolated' }))
+  assert.equal(gate.isOn({ id: 'other' }), false)
+  await btn('关闭本会话 AI 工具').click()
+  await btn('开启本会话 AI 工具').waitFor()
+  await btn('新建作品').click()
+  await page.waitForFunction(name => document.querySelector('.nk-wb-title')?.textContent === name, book)
+  await nav('正文').focus()
+  await page.keyboard.press('Enter')
+  await L('.nk-start-chapter').waitFor()
+  await nav('书桌').click()
+  await btn('开第 1 章').click()
+  await wait(() => document.activeElement?.tagName === 'TEXTAREA' && !document.activeElement.readOnly)
+  await edit.fill(text)
+  await nav('记忆').click()
+  await nav('正文').click()
+  assert.equal(await edit.inputValue(), text)
+  await btn('工作区设置').click()
+  await L('.nk-settings').waitFor()
+  assert.ok(await btn('关闭工作台写入').isDisabled())
+  await nav('正文').click()
+  await edit.press('Control+s')
+  await page.getByText(/已保存 v1/).first().waitFor()
+  assert.equal(calls.filter(k => k === 'startChapter').length, 1)
+  await open()
+  await L('.nk-recent-row').first().click()
+  await page.waitForFunction(t => document.querySelector('textarea')?.value === t, text)
+  for (const width of [1280, 900, 420, 360]) {
+    await resize(width)
+    for (const label of ['书桌', '正文', '决策', '记忆', '风格', '同人', '资料']) {
+      await nav(label).click()
+      assert.equal(await nav(label).getAttribute('aria-current'), 'page')
+      if (label === '正文') await edit.waitFor()
+      else await L('.nk-wb-body .nk-h2').first().waitFor()
+      const sizes = await metrics()
+      log(label, sizes)
+      assert.equal(sizes.overflow, 0, width + 'px ' + label + ' 溢出')
+      assert.equal(await L('#app').evaluate(el => el.scrollHeight - el.clientHeight), 0, '长页不能推走整个导航')
+      if (label === '资料') {
+        await L('.nk-wb-body').evaluate(el => { el.scrollTop = el.scrollHeight })
+        assert.ok(await nav('书桌').evaluate(el => el.getBoundingClientRect().top >= 0))
+      }
+      if (label === '正文') assert.ok(sizes.editor >= Math.min(width - 40, 460))
+      if (label === '书桌' || label === '正文' || width === 360) await shot(label + '-' + width)
+    }
+  }
+  await nav('正文').click()
+  await btn('章节目录').click()
+  await L('.nk-chapter-list').waitFor()
+  await btn('写作依据').click()
+  await L('.nk-chapter-notes').waitFor()
+  await btn('写作依据').click()
+  await btn('深色').click()
+  await shot('night')
+  await nav('书桌').click()
+  await btn('查看写作依据').click()
+  await wait(() => document.querySelector('.nk-context-anchor')?.getBoundingClientRect().top < 580)
+  await btn('工作区设置').click()
+  await L('.nk-settings').waitFor()
+  await wait(() => document.querySelector('.nk-wb-body')?.scrollTop === 0)
+  await btn('关闭工作台写入').click()
+  await btn('开启工作台写入').waitFor()
+  assert.ok(!gate.isMasterOn())
+  assert.deepEqual(errors, [])
+  log('PASS', calls.length)
+} catch (error) {
+  log(error.message.slice(0, 450))
+  log((await L('body').innerText()).slice(0,520))
+  await shot('error').catch(() => {})
+  throw error
+} finally {
+  await browser.close()
+  fs.rmSync(root, { recursive: true, force: true })
+}
