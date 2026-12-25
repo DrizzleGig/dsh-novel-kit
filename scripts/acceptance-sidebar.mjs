@@ -273,8 +273,29 @@ try {
   const after = source.replace('他没有接信。', '他盯着对岸，没接那封信。')
   assert.equal(await edit.inputValue(), after)
   assert.equal((await disk()).hash, before.hash)
+  // 卡住写入后的快照请求，检查按钮状态和实际保存锁在这段时间内是否一致。
+  await page.evaluate(() => {
+    const invoke = window.invoke
+    window.invoke = async (...args) => {
+      if (args[0] === 'getSnapshot') {
+        window.invoke = invoke
+        await new Promise(resolve => { window.resumeSnapshot = resolve })
+      }
+      return invoke(...args)
+    }
+  })
   await edit.press('Control+s')
+  await wait(() => !!window.resumeSnapshot)
+  try {
+    for (const name of ['重新载入', '长篇回查', '收尾复核', '选段试写']) {
+      assert.ok(await btn(name).isDisabled(), '保存锁尚未释放却允许点击 ' + name)
+    }
+    assert.doesNotMatch(await L('.nk-editor').innerText(), /已保存 v4/)
+  } finally {
+    await page.evaluate(() => window.resumeSnapshot())
+  }
   await page.getByText(/已保存 v4/).first().waitFor()
+  log('保存后刷新 · 延迟快照期间按钮与保存锁一致，完成后立即重新载入和试写')
   await btn('重新载入').click()
   assert.equal((await disk()).text, after)
   await select(after.slice(after.indexOf('“'), after.lastIndexOf('\n')))

@@ -1825,8 +1825,15 @@ window.__ModuleLoader__.load({
             dirty: stillDirty,
             loaded: true,
           }))
-          setSaveState({ phase: 'saved', message: stillDirty ? '已保存提交版本；之后的新输入还没保存。' : '已保存 v' + (result.draft?.version ?? '?') })
-          if (!stillDirty) await load()
+          // 刷新期间保存锁仍生效，不能提前开放会被该锁拦截的编辑操作。
+          if (!stillDirty) {
+            setSaveState({ phase: 'saving', message: '草稿已写入，正在刷新…' })
+            await load()
+          }
+          if (draftTargetRef.current.book === target.book && draftTargetRef.current.sessionId === target.sessionId) {
+            setSaveState({ phase: 'saved', message: editVersionRef.current !== submittedSeq
+              ? '已保存提交版本；之后的新输入还没保存。' : '已保存 v' + result.draft.version })
+          }
           return !dirtyRef.current && editVersionRef.current === submittedSeq
         } catch (error) {
           setSaveState({ phase: 'error', message: String(error?.message ?? error) })
