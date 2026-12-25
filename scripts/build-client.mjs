@@ -1,13 +1,14 @@
-// 客户端构建入口：把源文件内联进 client.js 的两个标记块。
+// 客户端构建入口：把源文件内联进 client.js 的标记块。
 //
 // 为什么不是打包器：宿主只给 `window.__ModuleLoader__.load({id, factory(require)})`，
 // factory 里 `require` 只拿得到 React；再加一层运行时模块加载会把「第二份 React」
 // 和「发布产物与源码不同步」一起引进来。所以这一步只做「源文件 → 单文件产物」的
 // 内联与校验，JS 仍然是一份可读的单文件。
 //
-// 维护两块：
+// 维护以下模块：
 //   1) NK:STYLE —— client-src/styles.css
 //   2) NK:REMOTE —— lib/host/remote-contract.js 的方法表（客户端契约不再手抄）
+//   3) NK:UIKIT 和 NK:TRIAL —— 展示工具和选段试写
 //
 // 用法：
 //   node scripts/build-client.mjs           # 写入产物
@@ -22,6 +23,9 @@ const repo = path.resolve(here, '..')
 const clientFile = path.join(repo, 'client.js')
 const styleFile = path.join(repo, 'client-src', 'styles.css')
 const uiKitFile = path.join(repo, 'client-src', 'ui-kit.js')
+const trialFile = path.join(repo, 'client-src', 'selection-trial.js')
+const TRIAL_BEGIN = '/* NK:TRIAL:BEGIN */'
+const TRIAL_END = '/* NK:TRIAL:END */'
 
 const BEGIN = '/* NK:STYLE:BEGIN —— 由 scripts/build-client.mjs 维护 */'
 const END = '/* NK:STYLE:END */'
@@ -48,7 +52,7 @@ function renderRemoteBlock(specs) {
 }
 
 /** 纯展示工具：源码是 client-src/ui-kit.js，内联时去掉 export。 */
-function renderUiKitBlock(source) {
+function renderClientModule(source, begin, end) {
   const body = source
     .replace(/\r\n/g, '\n')
     .replace(/^export\s+/gmu, '')
@@ -56,7 +60,7 @@ function renderUiKitBlock(source) {
     .split('\n')
     .map((line) => (line ? '    ' + line : ''))
     .join('\n')
-  return `${UIKIT_BEGIN}\n${body}\n${UIKIT_END}`
+  return `${begin}\n${body}\n${end}`
 }
 
 /** 在 source 里找到标记块，返回当前内容与「替换后写回」的函数。 */
@@ -78,7 +82,8 @@ export async function buildClient({ check = false } = {}) {
   const uiKit = await readFile(uiKitFile, 'utf8')
   const nextStyle = renderStyleBlock(css)
   const nextRemote = renderRemoteBlock(REMOTE_METHOD_SPECS)
-  const nextUiKit = renderUiKitBlock(uiKit)
+  const nextUiKit = renderClientModule(uiKit, UIKIT_BEGIN, UIKIT_END)
+  const nextTrial = renderClientModule(await readFile(trialFile, 'utf8'), TRIAL_BEGIN, TRIAL_END)
 
   // 产物不变量：唯一入口、单份 React、没有运行时相对 require。
   const problems = []
@@ -90,7 +95,8 @@ export async function buildClient({ check = false } = {}) {
   const style = locateBlock(source, BEGIN, END, '样式块')
   const remote = locateBlock(source, REMOTE_BEGIN, REMOTE_END, 'remote 契约块')
   const uiBlock = locateBlock(source, UIKIT_BEGIN, UIKIT_END, 'ui-kit 块')
-  const needsBuild = style.current !== nextStyle || remote.current !== nextRemote || uiBlock.current !== nextUiKit
+  const trial = locateBlock(source, TRIAL_BEGIN, TRIAL_END, '试写块')
+  const needsBuild = style.current !== nextStyle || remote.current !== nextRemote || uiBlock.current !== nextUiKit || trial.current !== nextTrial
   const methods = REMOTE_METHOD_SPECS.length
 
   if (check) return { ok: !needsBuild, needsBuild, methods }
@@ -99,6 +105,7 @@ export async function buildClient({ check = false } = {}) {
   // 逐块替换，每块都按「替换之后的文件」重新定位，避免偏移互相干扰。
   let rebuilt = source
   for (const [beginMarker, endMarker, next, label] of [
+    [TRIAL_BEGIN, TRIAL_END, nextTrial, '试写块'],
     [UIKIT_BEGIN, UIKIT_END, nextUiKit, 'ui-kit 块'],
     [BEGIN, END, nextStyle, '样式块'],
     [REMOTE_BEGIN, REMOTE_END, nextRemote, 'remote 契约块'],
@@ -113,7 +120,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToP
   const check = process.argv.includes('--check')
   const result = await buildClient({ check })
   if (check && !result.ok) {
-    console.error('client.js 与源文件不一致（样式或 remote 契约）：先跑 `npm run build:client` 再提交。')
+    console.error('client.js 与源文件不一致，请运行 `npm run build:client`。')
     process.exit(1)
   }
   console.log(check

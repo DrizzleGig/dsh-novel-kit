@@ -39,6 +39,9 @@ window.__ModuleLoader__.load({
       ['getOperations', true],
       ['previewContext', true],
       ['setChapterBasis', true],
+      ['previewTrial', true],
+      ['generateTrial', true],
+      ['cancelTrial', true],
       ['resumeChapter', true],
       ['searchMemory', true],
       ['listSourceFiles', true],
@@ -119,10 +122,50 @@ window.__ModuleLoader__.load({
 
     // 纯展示工具：源码是 client-src/ui-kit.js，由构建脚本内联（NK:UIKIT 块）。
     /* NK:UIKIT:BEGIN —— 由 scripts/build-client.mjs 维护 */
-    // 纯展示工具：不读账本、不调 remote、不改状态，只把数据变成元素。
+    // 纯展示和选区工具：不读账本、不调 remote、不改编辑器状态。
     //
     // 这个文件既被测试直接 import，也会被 scripts/build-client.mjs 内联进 client.js
     // 的 NK:UIKIT 块（内联时去掉 export）。新增函数请保持「只依赖入参」。
+    // textarea 把 CRLF 显示为 LF。先映射回原稿偏移，替换时保留缩进、空行和选区外的每个字符。
+    function trialRanges(original, start, end) {
+      if (!Number.isInteger(start) || !Number.isInteger(end) || start < 0 || end <= start) return []
+      const normalized = original.replace(/\r\n?/g, '\n')
+      if (end > normalized.length) return []
+      const offsets = [0]
+      for (let i = 0; i < original.length;) {
+        i += original[i] === '\r' && original[i + 1] === '\n' ? 2 : 1
+        offsets.push(i)
+      }
+      const parts = []
+      for (const line of normalized.slice(start, end).matchAll(/[^\n]+/g)) {
+        const text = line[0].trim()
+        if (!text) continue
+        const at = start + line.index + line[0].indexOf(text)
+        if (/^[\uDC00-\uDFFF]|[\uD800-\uDBFF]$/.test(text)) throw new Error('选区切断了一个字符，请重新框选。')
+        parts.push({ at: offsets[at], end: offsets[at + text.length], text })
+      }
+      return parts
+    }
+
+    function mergeTrial(original, ranges, suggestions, picked) {
+      let text = original
+      for (let i = ranges.length - 1; i >= 0; i--) {
+        if (!picked.includes(i)) continue
+        const row = ranges[i]
+        if (text.slice(row.at, row.end) !== row.text || !suggestions[i]?.trim()) throw new Error('选段已变化，请重新比较。')
+        text = text.slice(0, row.at) + suggestions[i] + text.slice(row.end)
+      }
+      return text
+    }
+
+    function trialDifference(from, to) {
+      const a = Array.from(from), b = Array.from(to)
+      let start = 0, end = 0
+      while (start < a.length && a[start] === b[start]) start++
+      while (end < Math.min(a.length, b.length) - start && a[a.length - end - 1] === b[b.length - end - 1]) end++
+      return [a, b].map(s => [s.slice(0, start).join(''), s.slice(start, s.length - end).join(''), s.slice(s.length - end).join('')])
+    }
+
     function createUiKit({ h, c } = {}) {
       function fmtNum(value) {
         const number = Number(value)
@@ -599,6 +642,47 @@ window.__ModuleLoader__.load({
       .nk-basis-receipt { color: var(--nk-accent); font-size: 12px; margin: 3px 0; }
       .nk-basis-warning { border-left: 3px solid var(--nk-accent); background: var(--nk-accent-soft); }
       .nk-basis-warning strong { color: var(--nk-accent); }
+
+      .nk-wb .nk-trial-trigger { color: var(--nk-accent); border-color: var(--nk-accent-line); }
+      .nk-trial-trigger svg { height: 15px; width: 15px; }
+      .nk-trial { width: min(820px, 95cqw, 96vw); max-width: none; max-height: min(92dvh, 92cqh); margin: auto; padding: 0;
+        box-sizing: border-box; border-radius: 16px; border: 1px solid var(--nk-line); background: var(--nk-paper);
+        color: var(--nk-ink); box-shadow: 0 17px 65px #15100b3b; overflow: hidden; font-size: 14px; line-height: 1.65; }
+      .nk-trial[open] { display: flex; flex-direction: column; }
+      .nk-trial::backdrop { background: #14110e61; }
+      .nk-trial header, .nk-trial footer, .nk-trial-label, .nk-trial-choices { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+      .nk-trial header, .nk-trial footer { padding: 14px 22px; flex: none; justify-content: space-between; background: var(--nk-card-bg); }
+      .nk-trial header { border-bottom: 1px solid var(--nk-line); }
+      .nk-trial .nk-h2 { font-size: 22px; margin: 0; }
+      .nk-trial footer { border-top: 1px solid var(--nk-line); }
+      .nk-trial footer .primary { margin-left: auto; }
+      .nk-trial-body { overflow: auto; overscroll-behavior: contain; padding: 18px 22px; min-height: 0; overflow-wrap: anywhere; }
+      .nk-trial-label { font-weight: 600; justify-content: space-between; margin: 18px 0 8px; }
+      .nk-trial-label:first-child { margin-top: 0; }
+      .nk-trial small, .nk-trial-hint { color: var(--nk-ink-2); font-size: 12.5px; font-weight: 400; }
+      .nk-trial-choices button { background: var(--nk-card-bg); color: var(--nk-ink-2); font: inherit; font-size: 13px; border: 1px solid var(--nk-line); cursor: pointer; border-radius: 7px; padding: 5px 10px; }
+      .nk-trial-choices button:hover, .nk-trial-choices button[aria-pressed=true] { border-color: var(--nk-accent); color: var(--nk-accent); background: var(--nk-accent-soft); }
+      .nk-trial-choices button[aria-pressed=true]::before { content: '✓ '; }
+      .nk-wb .nk-trial textarea.nk-input { box-sizing: border-box; margin: 10px 0 0; width: 100%; height: 74px; padding: 10px; resize: vertical; line-height: 1.6; }
+      .nk-trial-excerpt, .nk-trial-row { border: 1px solid var(--nk-line); background: var(--nk-card-bg); border-radius: 10px; margin: 8px 0; padding: 12px 16px; }
+      .nk-trial-row[data-picked=true] { border-color: var(--nk-accent); }
+      .nk-trial-row label { display: flex; align-items: center; gap: 7px; cursor: pointer; }
+      .nk-trial-row input { width: 17px; height: 17px; margin: 0; accent-color: var(--nk-accent); }
+      .nk-trial-pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+      .nk-trial-pair > div { padding: 10px; background: var(--nk-surface); border-radius: 7px; }
+      .nk-trial p, .nk-trial pre { white-space: pre-wrap; overflow-wrap: anywhere; margin: 5px 0; }
+      .nk-trial-pair p, .nk-trial-excerpt p { font: 16px/1.85 var(--nk-serif); }
+      .nk-trial-pair mark { background: color-mix(in srgb, #e36948 22%, transparent); color: inherit; }
+      .nk-trial-pair div + div mark { background: color-mix(in srgb, #3fa786 25%, transparent); }
+      .nk-trial summary { cursor: pointer; font-size: 13px; color: var(--nk-accent); margin: 14px 0 4px; }
+      .nk-trial pre { background: var(--nk-surface); padding: 10px; font: 13px/1.7 var(--nk-mono); }
+      .nk-trial-feedback { color: var(--nk-accent); font-size: 13px; padding: 8px 18px; overflow-wrap: anywhere; }
+      @container kit (max-width: 620px) {
+        .nk-trial-pair { grid-template-columns: minmax(0, 1fr); gap: 6px; }
+        .nk-trial header, .nk-trial footer, .nk-trial-body, .nk-trial-row { padding: 11px 12px; }
+        .nk-trial-choices { gap: 6px; }
+        .nk-trial-choices button { padding: 5px 7px; }
+      }
 /* NK:STYLE:END */
     `
 
@@ -913,6 +997,183 @@ window.__ModuleLoader__.load({
         tab === 'request' ? requestList() : tab === 'brief' ? brief() : list())
     }
 
+    /* NK:TRIAL:BEGIN */
+    // 由构建脚本内联到工作台。选区与候选只在这个对话框中保留，采纳只改变编辑器。
+    let trialSequence = 0
+    function SelectionTrial({ trial, remote, current, close, enabled, enable, gateError }) {
+      const presets = [
+        ['人物对白', '让对话更符合人物的语气和当下情绪，保留弦外之音。'],
+        ['收紧节奏', '删去重复解释，用动作和具体细节推进，保留叙事节奏。'],
+        ['加强画面', '补足可感知的动作与环境细节，避免堆砌修饰词。'],
+        ['自定要求', ''],
+      ]
+      const [intent, setIntent] = React.useState(presets[0][1])
+      const [components, setComponents] = React.useState([])
+      const [view, setView] = React.useState(null)
+      const [stage, setStage] = React.useState('edit')
+      const [suggestions, setSuggestions] = React.useState([])
+      const [picked, setPicked] = React.useState([])
+      const [notice, setNotice] = React.useState('')
+      const [error, setError] = React.useState('')
+      const [busy, setBusy] = React.useState(false)
+      const modal = React.useRef(null), body = React.useRef(null)
+      const run = React.useRef(null), alive = React.useRef(false), lock = React.useRef(false)
+      const live = React.useRef(null)
+      live.current = { current, close }
+      const { request, sessionId, ranges } = trial
+      const props = () => ({ ...request, intent, components })
+      const changed = suggestions.map((s, i) => s !== ranges[i].text ? i : -1).filter(i => i >= 0)
+      function stop() {
+        if (!run.current) return
+        const runId = run.current
+        run.current = null
+        Promise.resolve(remote.cancelTrial(sessionId, { runId })).catch(() => {})
+      }
+      function dismiss() {
+        alive.current = false
+        stop()
+        live.current.close()
+      }
+      function check() {
+        if (!alive.current || !live.current.current()) throw new Error('原稿或章节已变化，请重新选择并比较。')
+      }
+      async function perform(action) {
+        if (lock.current) return
+        lock.current = true
+        setBusy(true)
+        setError('')
+        setNotice('')
+        try {
+          check()
+          await action()
+        } catch (e) {
+          if (alive.current) setError(e.message || '试写未完成，原文保留。')
+        } finally {
+          lock.current = false
+          if (alive.current) setBusy(false)
+        }
+      }
+      async function preview(ready) {
+        await perform(async () => {
+          const result = unwrap(await remote.previewTrial(sessionId, props()))
+          check()
+          setView(result)
+          setStage(ready ? 'ready' : 'edit')
+        })
+      }
+      React.useEffect(() => {
+        alive.current = true
+        const el = modal.current
+        if (!el.open) el.showModal()
+        preview(false)
+        return () => {
+          alive.current = false
+          stop()
+          el.close()
+        }
+      }, [])
+      React.useEffect(() => { if (body.current) body.current.scrollTop = 0 }, [stage])
+      function generate(event) {
+        // 预览和发送按钮在同一位置，连点预览时第二次点击不能触发模型调用。
+        if (event.detail > 1) return
+        perform(async () => {
+          const runId = 'trial-' + Date.now().toString(36) + '-' + (++trialSequence)
+          run.current = runId
+          try {
+            const reply = unwrap(await remote.generateTrial(sessionId, { ...props(), runId, proof: view.proof }))
+            check()
+            if (reply.proof !== view.proof || reply.paragraphs?.length !== ranges.length) throw new Error('候选与试写范围不匹配。')
+            setSuggestions(reply.paragraphs)
+            setPicked([])
+            setStage('compare')
+          } finally { run.current = null }
+        })
+      }
+      function adopt() {
+        perform(async () => {
+          const verified = unwrap(await remote.previewTrial(sessionId, { ...props(), proof: view.proof }))
+          check()
+          if (verified.proof !== view.proof) throw new Error('依据发生变化，请返回重新预览。')
+          live.current.close(mergeTrial(trial.original, ranges, suggestions, picked))
+        })
+      }
+      async function copy(text) {
+        setNotice('')
+        try {
+          await navigator.clipboard.writeText(text)
+          setNotice('候选已复制，正文未改动。')
+        } catch {
+          setNotice('无法访问剪贴板，请选中候选文字后手动复制。')
+        }
+      }
+      const button = (label, fn, primary = false, disabled = false) => h('button', {
+        type: 'button', className: 'nk-btn' + (primary ? ' primary' : ''), disabled, onClick: fn,
+      }, label)
+      function configure() {
+        return h('div', null,
+          h('div', { className: 'nk-trial-label' }, '这次想怎么改'),
+          h('div', { className: 'nk-trial-choices' }, presets.map(([name, goal]) =>
+            h('button', { key: name, type: 'button', disabled: busy, 'aria-pressed': goal ? intent === goal : !presets.slice(0, 3).some(p => p[1] === intent),
+              onClick: () => { setIntent(goal); if (!goal) modal.current.querySelector('textarea').focus() } }, name))),
+          h('textarea', { className: 'nk-input', rows: 2, 'aria-label': '试写要求', maxLength: 360, value: intent, disabled: busy,
+            placeholder: '例如，让他故意避开关于那封信的问题。', onChange: e => setIntent(e.target.value) }),
+          h('div', { className: 'nk-trial-label' }, '附带的本章依据', h('small', null, components.length ? '已选 ' + components.length + ' 项' : '默认不附带')),
+          view?.available.length ? h('div', { className: 'nk-trial-choices' }, view.available.map(s =>
+            h('button', { type: 'button', key: s.component, disabled: busy, 'aria-pressed': components.includes(s.component),
+              onClick: () => setComponents(prev => prev.includes(s.component) ? prev.filter(k => k !== s.component) : [...prev, s.component]) },
+            s.label + ' · ' + s.text.length + ' 字'))) : h('small', null, busy ? '正在核对资料…' : '当前没有可附带的简报内容。'),
+          h('div', { className: 'nk-trial-label' }, '选中的原文'),
+          h('div', { className: 'nk-trial-excerpt' }, ranges.map((r, i) => h('p', { key: i }, r.text))))
+      }
+      function payload() {
+        return h('div', null,
+          h('div', { className: 'nk-trial-label' }, '所选模型', h('small', null, view.route ? view.route.provider + ' / ' + view.route.model : '尚未选择模型')),
+          h('p', { className: 'nk-trial-hint' }, '独立请求，可能产生模型费用。插件只发送下方选段、要求和勾选的简报，不附带对话历史或工具。'),
+          h('div', { className: 'nk-trial-label' }, '试写要求'), h('p', null, intent.trim()),
+          h('div', { className: 'nk-trial-label' }, '发送的选段'),
+          h('div', { className: 'nk-trial-excerpt' }, ranges.map((r, i) => h('p', { key: i }, r.text))),
+          h('div', { className: 'nk-trial-label' }, components.length ? '附带的简报原句' : '不附带本章依据'),
+          view.available.filter(s => components.includes(s.component)).map(s => h('section', { key: s.component, className: 'nk-trial-excerpt' },
+            h('b', null, s.label), h('pre', null, s.text))),
+          h('details', null, h('summary', null, '查看完整请求原文'), h('pre', null, view.system), h('pre', null, view.prompt)),
+          !enabled ? h('p', { className: 'nk-trial-hint' }, '请先开启当前会话的小说 AI 工具。开启后仍需单独确认本次请求。') : null)
+      }
+      function compare() {
+        return h('div', null,
+          h('p', { className: 'nk-trial-hint' }, changed.length ? '勾选要采纳的段落。其余保留原文，采纳后请核对再保存。' : '试写结果和原文相同。'),
+          ranges.map(({ text }, i) => {
+            const parts = trialDifference(text, suggestions[i])
+            const same = !changed.includes(i)
+            return h('section', { className: 'nk-trial-row', key: i, 'data-picked': picked.includes(i) },
+              h('div', { className: 'nk-trial-label' },
+                h('label', null, h('input', { type: 'checkbox', checked: picked.includes(i), disabled: same || busy,
+                  onChange: () => setPicked(prev => prev.includes(i) ? prev.filter(k => k !== i) : [...prev, i]) }),
+                same ? '第 ' + (i + 1) + ' 段未变' : '采纳第 ' + (i + 1) + ' 段'),
+                button('复制第 ' + (i + 1) + ' 段', () => copy(suggestions[i]))),
+              h('div', { className: 'nk-trial-pair' }, parts.map(([lead, delta, tail], j) =>
+                h('div', { key: j }, h('small', null, j ? '候选' : '原文'),
+                  h('p', null, lead, delta ? h('mark', null, delta) : null, tail)))))
+          }),
+          h('details', null, h('summary', null, '本次试写请求原文'), h('pre', null, view.system), h('pre', null, view.prompt)))
+      }
+      return h('dialog', { ref: modal, className: 'nk-trial', 'aria-label': '选段试写',
+        onCancel: e => { e.preventDefault(); dismiss() } },
+        h('header', null,
+          h('div', null, h('small', null, request.book + ' · 第 ' + request.chapter + ' 章 · ' + ranges.length + ' 段'),
+            h('h2', { className: 'nk-h2' }, stage === 'edit' ? '选段试写' : stage === 'ready' ? '发送前核对' : '逐段比较')),
+          button(stage === 'compare' ? '放弃候选' : busy && stage === 'ready' ? '停止试写' : '取消', dismiss)),
+        h('div', { className: 'nk-trial-body', ref: body }, stage === 'edit' ? configure() : stage === 'ready' ? payload() : compare()),
+        error || gateError || notice ? h('div', { className: 'nk-trial-feedback', role: error || gateError ? 'alert' : 'status' },
+          [error || gateError, notice].filter(Boolean).join(' ')) : null,
+        h('footer', null,
+          stage !== 'edit' ? button('调整要求', () => { setError(''); setNotice(''); setStage('edit') }, false, busy) : null,
+          stage === 'edit' ? button('预览发送内容', () => preview(true), true, busy || !intent.trim()) :
+            stage === 'ready' ? (enabled ? button(busy ? '正在试写…' : '确认试写', generate, true, busy || !view.route) :
+              button('仅开启本会话 AI 工具', enable, true, busy)) :
+              button(busy ? '正在核对…' : '采纳所选（' + picked.length + '）', adopt, true, busy || !picked.length || !!error)))
+    }
+/* NK:TRIAL:END */
+
     function Workbench(props) {
       // initialSection 只给快照验收/深链用：正常打开永远从书桌起。
       const { sessionId, remote, embedded = false, onClose = null, initialSection = 'desk' } = props
@@ -1034,6 +1295,8 @@ window.__ModuleLoader__.load({
       const requestRef = React.useRef(0)
       // 正文编辑器的 DOM 句柄：检查项定位要把选区挪到那一句。
       const draftRef = React.useRef(null)
+      const [trial, setTrial] = React.useState(null)
+      const trialTarget = React.useRef(null)
       // 草稿归属：切书/换章后回来晚了的响应不能写进当前编辑器。
       const draftTargetRef = React.useRef({ book: null, sessionId: null })
       const saveInFlightRef = React.useRef(false)
@@ -4138,6 +4401,55 @@ window.__ModuleLoader__.load({
           diff('原文', before), diff('当前稿', after))
       }
 
+      function openTrial() {
+        const editor = draftRef.current
+        if (!editor || editor.readOnly || saveInFlightRef.current) return
+        try {
+          const start = editor.selectionStart, end = editor.selectionEnd
+          const ranges = trialRanges(draftState.text, start, end)
+          if (!ranges.length) throw new Error('请先在正文中选中一句或几段文字，再点「选段试写」。')
+          if (ranges.length > 8 || end - start > 3000) throw new Error('一次最多试写 8 段、3000 字，请缩小选区。')
+          const next = {
+            start, end, ranges, original: draftState.text, target: draftTargetRef.current,
+            edit: editVersionRef.current, navigation: navigation.current, sessionId,
+            request: { book: data.book, chapter: session.chapter, chapterSessionId: session.id,
+              expectedVersion: draftState.version, expectedDraftHash: draftState.hash, paragraphs: ranges.map(r => r.text) },
+          }
+          trialTarget.current = next
+          setTrial(next)
+        } catch (err) {
+          setSaveState({ phase: 'idle', message: err.message })
+          editor.focus()
+        }
+      }
+      function trialCurrent() {
+        return trial && trial === trialTarget.current && trial.sessionId === sessionId &&
+          trial.target === draftTargetRef.current && trial.navigation === navigation.current &&
+          trial.edit === editVersionRef.current && !saveInFlightRef.current && !writingOff &&
+          trial.original === draftState.text && trial.request.expectedVersion === draftState.version &&
+          trial.request.expectedDraftHash === draftState.hash && trial.request.chapterSessionId === session?.id &&
+          trial.request.book === data?.book && section === 'chapter'
+      }
+      function closeTrial(nextText) {
+        const applying = typeof nextText === 'string'
+        const current = trialCurrent()
+        if (applying && !current) throw new Error('当前稿已变化，请重新选择原文。')
+        trialTarget.current = null
+        setTrial(null)
+        if (!current) return
+        if (applying) {
+          editVersionRef.current++
+          dirtyRef.current = true
+          setDraftState(prev => ({ ...prev, text: nextText, chars: [...nextText].length, dirty: true }))
+          setSaveState({ phase: 'idle', message: '已采纳到编辑器，请核对后保存。' })
+        }
+        const end = trial.end + (applying ? nextText.length - trial.original.length : 0)
+        requestAnimationFrame(() => {
+          if (!draftRef.current || trial.target !== draftTargetRef.current) return
+          draftRef.current.focus()
+          draftRef.current.setSelectionRange(trial.start, end)
+        })
+      }
       const pageView = section === 'chapter' ? h('div', { className: 'nk-chapter', 'data-pane': chapterPane },
           h('div', { className: 'nk-chapter-actions' },
             [['list', '章节目录'], ['notes', '写作依据']].map(([key, label]) => h('button', {
@@ -4181,6 +4493,11 @@ window.__ModuleLoader__.load({
                 onClick: function () { if (session) requestChange('重新载入', discard => loadDraft(session, discard)) },
                 style: { appearance: 'none', border: '1px solid ' + c.border, background: 'transparent', color: c.sub, borderRadius: 6, padding: '3px 8px', fontSize: 11, cursor: session ? 'pointer' : 'default', fontFamily: 'inherit' },
               }, '重新载入'),
+              !session.readOnly ? h('button', {
+                type: 'button', className: 'nk-btn nk-trial-trigger',
+                disabled: writingOff || !draftState.loaded || saveState.phase === 'saving' || !['writing', 'awaiting_author'].includes(session.state),
+                title: '在正文中选择一段或多段文字，预览后再发送', onClick: openTrial,
+              }, icon('spark'), '选段试写') : null,
               session?.readOnly ? h('button', {
                 type: 'button', className: 'nk-btn primary', disabled: writingOff || !draftState.loaded || !draftState.hash || startPhase === 'starting',
                 onClick: function () { startChapterFromDesk(data.book, session.chapter, draftState.hash) },
@@ -4313,6 +4630,8 @@ window.__ModuleLoader__.load({
 
       // 唯一入口：左竖栏切页，主区只放当前页。没有页签条，也没有第二个面板。
       return h('div', { className: 'nk-frame' }, h('div', { className: 'nk-wb nk-tone-' + skinTone },
+        trial ? h(SelectionTrial, { trial, remote, current: trialCurrent, close: closeTrial, enabled: data?.driving,
+          enable: () => changeGate('session', true), gateError: gateMessage }) : null,
         h('nav', { className: 'nk-rail', 'aria-label': '小说工作台导航' },
           h('div', { className: 'nk-rail-brand' },
             h('div', { className: 'nk-rail-seal' }, icon('book')),
