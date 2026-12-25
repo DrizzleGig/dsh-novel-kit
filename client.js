@@ -1248,6 +1248,7 @@ window.__ModuleLoader__.load({
       React.useEffect(function () {
         setMediaEvidenceOpen(null)
         setMediaData(null)
+        setCanonQueue(null)
         setReviewChange(null)
         setConflictOpen(null)
         setSelectedCanonCharacter(null)
@@ -1621,8 +1622,6 @@ window.__ModuleLoader__.load({
         }
       }, [remote, sessionId, data, personaImportPath, personaPreview])
 
-      const canonSourceId = (materialData && materialData.canon && materialData.canon.sourceId) ? materialData.canon.sourceId : ''
-
       const refreshRuns = React.useCallback(async function () {
         if (!remote || !data || !data.book || typeof remote.getRuns !== 'function') return
         const runs = await Promise.resolve(remote.getRuns(sessionId, { book: data.book })).then(unwrap).catch(() => null)
@@ -1658,26 +1657,29 @@ window.__ModuleLoader__.load({
         if (!remote || typeof remote.getCanonQueue !== 'function' || !data || !data.book) return
         const targetBook = data.book
         try {
-          const queue = await Promise.resolve(remote.getCanonQueue(sessionId, { book: targetBook, sourceId: canonSourceId || undefined })).then(unwrap)
+          const queue = await Promise.resolve(remote.getCanonQueue(sessionId, { book: targetBook })).then(unwrap)
           if (bookRef.current !== targetBook) return
           setCanonQueue(queue)
         } catch (error) {
           if (bookRef.current !== targetBook) return
           setCanonQueue({ available: false, message: String(error?.message ?? error) })
         }
-      }, [remote, sessionId, data && data.book, canonSourceId])
+      }, [remote, sessionId, data])
 
       React.useEffect(function () {
         if (section !== 'fanfic' || !data || !data.book) return
         loadCanonQueue()
-      }, [section, data && data.book, canonSourceId])
+      }, [section, loadCanonQueue])
 
+      // 审阅与应用都用显示候选的队列身份。资料卡可能仍在加载，不能从中猜原著。
+      const queueSourceId = canonQueue && canonQueue.available && canonQueue.book === data?.book ? canonQueue.sourceId : null
       const reviewCanonChangeNow = React.useCallback(async function (changeId, action, changeHash) {
         if (!remote || typeof remote.reviewCanonChange !== 'function' || !data || !data.book) return
+        if (!queueSourceId) { setCanonMessage('原著审阅队列尚未就绪，请刷新后重试。'); return }
         setCanonQueueBusy(true)
         try {
           const result = await Promise.resolve(remote.reviewCanonChange(sessionId, {
-            book: data.book, sourceId: canonSourceId, changeId, action,
+            book: data.book, sourceId: queueSourceId, changeId, action,
             expectedChangeHash: changeHash || null,
             expectedRevision: canonQueue ? canonQueue.revision : null,
           })).then(unwrap)
@@ -1689,16 +1691,17 @@ window.__ModuleLoader__.load({
         } finally {
           setCanonQueueBusy(false)
         }
-      }, [remote, sessionId, data, canonSourceId, canonQueue, loadCanonQueue])
+      }, [remote, sessionId, data, queueSourceId, canonQueue, loadCanonQueue])
 
       const applyCanonChangesNow = React.useCallback(async function () {
         if (!remote || typeof remote.applyCanonChanges !== 'function' || !data || !data.book) return
+        if (!queueSourceId) { setCanonMessage('原著审阅队列尚未就绪，请刷新后重试。'); return }
         const ids = canonQueue && Array.isArray(canonQueue.accepted) ? canonQueue.accepted.map((item) => item.changeId) : []
         if (!ids.length) return
         setCanonQueueBusy(true)
         try {
           const result = await Promise.resolve(remote.applyCanonChanges(sessionId, {
-            book: data.book, sourceId: canonSourceId, changeIds: ids,
+            book: data.book, sourceId: queueSourceId, changeIds: ids,
             expectedRevision: canonQueue ? canonQueue.revision : null,
           })).then(unwrap)
           if (result && result.ok === false) { setCanonMessage(result.message || result.code || '应用失败'); return }
@@ -1711,7 +1714,7 @@ window.__ModuleLoader__.load({
         } finally {
           setCanonQueueBusy(false)
         }
-      }, [remote, sessionId, data, canonSourceId, canonQueue, loadCanonQueue, load])
+      }, [remote, sessionId, data, queueSourceId, canonQueue, loadCanonQueue, load])
 
       /** 证据回查：按 canon 的 sourceId + 章号读回原文那一段。 */      const loadExcerpt = React.useCallback(async function (chapter) {
         const canon = materialData && materialData.canon ? materialData.canon : null
@@ -3329,6 +3332,7 @@ window.__ModuleLoader__.load({
           return h('div', { className: 'nk-wb-body' },
             pageHead('同人', '原著、媒体、本作与剧情分开看；写作入口回到正文页。'),
             fanficTabBar,
+            canonMessage ? h('div', { className: 'nk-note', role: 'status' }, canonMessage) : null,
             body)
         }
         if (!canon.available) {
