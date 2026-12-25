@@ -38,6 +38,7 @@ window.__ModuleLoader__.load({
       ['getPlan', true],
       ['getOperations', true],
       ['previewContext', true],
+      ['setChapterBasis', true],
       ['resumeChapter', true],
       ['searchMemory', true],
       ['listSourceFiles', true],
@@ -554,6 +555,50 @@ window.__ModuleLoader__.load({
         .nk-wb .nk-warnbar-actions { gap: 5px; }
         .nk-wb .nk-warnbar-actions button { padding: 5px 7px; }
       }
+
+      /* 写作依据 */
+      .nk-basis { max-width: 960px; margin: 0 auto; font-size: 13px; line-height: 1.65; overflow-wrap: anywhere; }
+      .nk-basis-head, .nk-basis-lead, .nk-basis-tools, .nk-basis-actions, .nk-basis-line, .nk-basis-options {
+        display: flex; align-items: center; gap: 8px; flex-wrap: wrap; min-width: 0;
+      }
+      .nk-basis-head, .nk-basis-lead, .nk-basis-tools { justify-content: space-between; gap: 12px; }
+      .nk-basis .nk-h2 { font-size: 22px; margin: 1px 0 0; }
+      .nk-basis-lead { background: linear-gradient(110deg, var(--nk-accent-soft), transparent), var(--nk-card-bg); border: 1px solid var(--nk-accent-line); margin: 16px 0 10px; padding: 14px 18px; border-radius: 12px; }
+      .nk-basis-lead strong { font: 600 22px/1.4 var(--nk-serif); }
+      .nk-basis-meta { color: var(--nk-ink-2); font-size: 12px; }
+      .nk-basis-options { gap: 4px; }
+      .nk-basis-options button { appearance: none; border: 0; cursor: pointer; color: var(--nk-ink-2); background: transparent; padding: 6px 10px; border-radius: 6px; font-size: 12.5px; }
+      .nk-basis-options button:hover { background: var(--nk-surface); }
+      .nk-basis-options button[aria-pressed=true] { background: var(--nk-accent-soft); color: var(--nk-accent); font-weight: 600; }
+      .nk-basis-tabs { margin-top: 14px; border-bottom: 1px solid var(--nk-line); }
+      .nk-basis-tabs button { font-size: 14px; padding: 9px 14px; border-radius: 0; border-bottom: 2px solid transparent; }
+      .nk-basis-tabs button[aria-pressed=true] { border-bottom-color: var(--nk-accent); background: transparent; }
+      .nk-basis-tools { margin: 14px 0; }
+      .nk-basis-tools .nk-input { max-width: 250px; flex: 1 1 150px; margin: 0; }
+      .nk-basis-item, .nk-basis-list details { padding: 13px 16px; border: 1px solid var(--nk-line); border-radius: 10px; background: var(--nk-card-bg); margin: 9px 0; }
+      .nk-basis-tag { padding: 2px 8px; border-radius: 5px; background: var(--nk-surface-2); font-size: 12px; color: var(--nk-ink-2); }
+      .nk-basis-tag[data-active=true] { color: var(--dsw-alias-state-success-primary, var(--nk-ink)); background: color-mix(in srgb, #318664 13%, transparent); }
+      .nk-basis-list .nk-basis-tag { margin-right: 9px; }
+      .nk-basis-title { font: 600 15px/1.65 var(--nk-serif); margin: 6px 0; }
+      .nk-basis-line button { margin-left: auto; }
+      .nk-basis summary { cursor: pointer; color: var(--nk-ink-2); font-size: 12.5px; padding: 4px 0; }
+      .nk-basis summary:hover { color: var(--nk-accent); }
+      .nk-basis pre, .nk-basis blockquote { margin: 10px 0 0; padding: 10px 14px; white-space: pre-wrap; background: var(--nk-surface); border-radius: 6px; font: inherit; overflow-wrap: anywhere; max-height: 380px; overflow: auto; }
+      .nk-basis blockquote { border-left: 3px solid var(--nk-accent-line); }
+      .nk-basis-note { padding: 10px 14px; margin: 12px 0; border-radius: 8px; background: var(--nk-card-bg); border: 1px solid var(--nk-accent-line); }
+      .nk-basis-pending { position: sticky; top: 0; z-index: 2; box-shadow: 0 3px 10px #0001; }
+      .nk-basis-pending .nk-basis-actions { margin-top: 8px; }
+      @container kit (max-width: 600px) {
+        .nk-basis-options button { padding: 7px; }
+        .nk-basis-tools .nk-input { max-width: none; flex-basis: 100%; }
+        .nk-basis-lead, .nk-basis-item, .nk-basis-list details { padding: 11px; }
+        .nk-basis-line { gap: 5px; }
+        .nk-basis-pending { position: static; }
+      }
+
+      .nk-basis-receipt { color: var(--nk-accent); font-size: 12px; margin: 3px 0; }
+      .nk-basis-warning { border-left: 3px solid var(--nk-accent); background: var(--nk-accent-soft); }
+      .nk-basis-warning strong { color: var(--nk-accent); }
 /* NK:STYLE:END */
     `
 
@@ -706,6 +751,168 @@ window.__ModuleLoader__.load({
     // 宿主切到聊天会卸载工作台。只串联同一会话正在写入的 Promise，正文不放进浏览器存储。
     const pendingRecovery = new Map()
 
+    const basisReasons = {
+      future: '尚未到公开章节', private: '未公开', unknown: '章号不明', inactive: '记忆已停用',
+      excluded: '本章已排除', window: '超出 40 章', limit: '超过条数上限', budget: '字数不足', partial: '仅带入开头',
+    }
+    function ChapterBasis({ remote, sessionId, book, chapter, chapterSessionId, readOnly, onBack, onSaved }) {
+      const [basis, setBasis] = React.useState(null)
+      const [busy, setBusy] = React.useState(false)
+      const [error, setError] = React.useState('')
+      const [notice, setNotice] = React.useState('')
+      const [tab, setTab] = React.useState('items')
+      const [filter, setFilter] = React.useState('all')
+      const [search, setSearch] = React.useState('')
+      const [limit, setLimit] = React.useState(30)
+      const seq = React.useRef(0)
+      async function refresh(keys, save = false) {
+        const current = ++seq.current
+        setBusy(true)
+        setError('')
+        setNotice('')
+        try {
+          const target = { book, chapter, ...(chapterSessionId ? { chapterSessionId } : {}) }
+          const result = unwrap(await (save
+            ? remote.setChapterBasis(sessionId, { ...target, excludedKeys: keys, expectedRevision: basis.revision, expectedFingerprint: basis.fingerprint })
+            : remote.previewContext(sessionId, { ...target, ...(keys ? { excludedKeys: keys } : {}) })))
+          if (current !== seq.current) return
+          if (!result?.available || !result.rows || result.book !== book || result.chapter !== chapter || (result.chapterSessionId || null) !== chapterSessionId) {
+            throw new Error(result?.message || '没有取得当前章节的资料，请刷新。')
+          }
+          if (keys && !save && basis && basis.revision !== result.revision) throw new Error('章节已有变化，请刷新后重新选择。')
+          setBasis(result)
+          if (save) {
+            onSaved(result)
+            setNotice('已更新本章简报。下次调用开章工具会读取新选择，已有对话内容仍保留。')
+          }
+        } catch (err) {
+          if (current === seq.current) setError(String(err?.message || err))
+        } finally {
+          if (current === seq.current) setBusy(false)
+        }
+      }
+      React.useEffect(() => {
+        refresh()
+        return () => { seq.current++ }
+      }, [sessionId, book, chapter, chapterSessionId])
+      const button = (label, fn, primary = false, disabled = false) => h('button', {
+        type: 'button', className: 'nk-btn' + (primary ? ' primary' : ''), onClick: fn, disabled,
+      }, label)
+      const header = h('div', { className: 'nk-basis-head' },
+        h('div', null, h('div', { className: 'nk-wb-eyebrow' }, '第 ' + chapter + ' 章 · ' + book),
+          h('h2', { className: 'nk-h2' }, '本章写作依据')),
+        h('div', { className: 'nk-basis-actions' },
+          button('刷新依据', () => refresh(), false, busy), button('返回正文', onBack)))
+      const alert = error ? h('div', { className: 'nk-basis-note', role: 'alert' }, error) : null
+      if (!basis) return h('div', { className: 'nk-basis nk-context-anchor' }, header, alert || '正在核对本章资料…')
+      const rows = basis.rows
+      const selected = row => !row.reason || row.reason === 'partial'
+      const included = rows.filter(selected)
+      const records = basis.request?.records || []
+      const present = records.filter(item => item.present)
+      const changed = JSON.stringify(basis.excludedKeys) !== JSON.stringify(basis.savedKeys)
+      const same = basis.stored?.fingerprint === basis.fingerprint
+      const current = present.some(item => item.chapterSessionId === chapterSessionId && item.fingerprint === basis.fingerprint)
+      const received = new Map()
+      for (const record of present) {
+        for (const entry of record.entries || []) {
+          const lines = received.get(entry.key) || new Set()
+          lines.add(entry.line)
+          received.set(entry.key, lines)
+        }
+      }
+      const retained = rows.filter(row => row.key && !selected(row) && received.has(row.key))
+      const otherBrief = present.some(r => r.kind === 'brief' && (r.fingerprint !== basis.fingerprint || r.chapterSessionId !== chapterSessionId))
+      const briefStatus = current ? '最近请求含这份简报' : present.length ? '最近请求含其他资料' : '尚未核实带入'
+      const intro = h('div', { className: 'nk-basis-lead' },
+        h('div', null, h('strong', null, included.length + ' / ' + rows.length), ' 条记忆与设定预计带入',
+          h('div', { className: 'nk-basis-meta' }, '记忆 ' + rows.filter(r => r.component === 'fade').length + ' 条 · 同人设定 ' + rows.filter(r => r.component === 'fanfic').length + ' 条 · 归档 ' + basis.archiveCount + ' 条另存')),
+        h('button', { type: 'button', className: 'nk-btn', onClick: () => setTab('request') }, briefStatus))
+      const tabs = (list, value, change, label) => h('div', { className: 'nk-basis-options', role: 'group', 'aria-label': label },
+        list.map(([id, text]) => h('button', { type: 'button', key: id, 'aria-pressed': value === id, onClick: () => change(id) }, text)))
+      const when = value => value && Number.isFinite(Date.parse(value)) ? new Date(value).toLocaleString('zh-CN', { hour12: false }) : ''
+      function requestList() {
+        const kinds = { brief: '开章简报', style: '写作风格', memory: '记忆查询', canon: '同人查询', source: '原著片段' }
+        return h('div', { className: 'nk-basis-list' },
+          h('p', null, basis.request?.at ? '最近一次核对 · ' + when(basis.request.at) : '暂无可核对的工具请求。'),
+          h('div', { className: 'nk-basis-meta' }, '只核对当前 DSH 会话的开章简报、资料查询、文风提示和已绑定原著片段。按调用编号和返回原文匹配请求，无法判断模型是否照用。仅保留本次运行最近 48 条，其他工具、手动粘贴和压缩改写的内容不在内。'),
+          !records.length ? h('p', null, '手动开章或预览不会产生记录。让 AI 调用小说工具后，回到这里刷新依据。') : null,
+          records.map((r, i) => h('details', { key: r.at + ':' + i },
+            h('summary', null, h('span', { className: 'nk-basis-tag', 'data-active': r.present }, r.present ? '最近请求' : r.lastSeen ? '此前带入' : '仅工具返回'),
+              (kinds[r.kind] || r.tool) + (r.chapter ? ' · 第 ' + r.chapter + ' 章' : '') +
+              (r.fingerprint ? (r.fingerprint === basis.fingerprint && r.chapterSessionId === chapterSessionId ? ' · 与预览一致' : ' · 其他版本或章节') : '')),
+            h('div', { className: 'nk-basis-meta' }, r.tool + ' · ' + when(r.lastSeen || r.at)),
+            h('pre', null, r.text))))
+      }
+      function segments(list) {
+        return list.map(segment => h('details', { key: segment.component },
+          h('summary', null, sourceLabel(segment.component) + ' · ' + (segment.markdown
+            ? segment.chars + ' / ' + segment.budgetChars + ' 字' + (segment.truncated ? ' · 已截短' : '') : '无内容')),
+          h('pre', null, segment.markdown || '这一段没有提供内容。')))
+      }
+      function brief() {
+        return h('div', { className: 'nk-basis-list' },
+          h('p', null, '按当前资料重新生成 · ' + basis.chars + ' 字'),
+          segments(basis.segments),
+          h('p', null, !basis.stored ? '本章还没有保存过简报。' : same ? '与章节保存的简报一致。' : '章节保存的简报与预览不同，以下为上次保存的内容。'),
+          basis.stored && !same ? segments(basis.stored.segments) : null)
+      }
+      function toggle(row) {
+        const keys = new Set(basis.excludedKeys)
+        if (keys.has(row.key)) keys.delete(row.key)
+        else keys.add(row.key)
+        refresh([...keys])
+      }
+      function item(row, i) {
+        const meta = [row.label, row.chapter ? '第 ' + row.chapter + ' 章' : '', row.pinned ? '置顶' : '', row.publicAt ? '第 ' + row.publicAt + ' 章公开' : row.from ? '从第 ' + row.from + ' 章起' : ''].filter(Boolean)
+        const seen = received.get(row.key)
+        const briefText = row.component === 'fade' ? row.line.replace(/^- \[ch\d+[^\]]*\] /, '') : ''
+        const short = briefText && !briefText.startsWith(row.title)
+        const receipt = seen?.has(row.line) ? '最近请求含' + (short ? '这段简写' : '该句') : seen ? '最近请求含其他版本' : ''
+        return h('article', { className: 'nk-basis-item', key: row.key || i },
+          h('div', { className: 'nk-basis-line' },
+            h('span', { className: 'nk-basis-tag', 'data-active': selected(row) }, basisReasons[row.reason] || '预计带入'),
+            h('span', { className: 'nk-basis-meta' }, meta.join(' · ')),
+            basis.editable && row.editable ? button(row.reason === 'excluded' ? '恢复带入' : '本章排除', () => toggle(row), false, busy || readOnly) : null),
+          h('div', { className: 'nk-basis-title' }, row.title),
+          short ? h('div', { className: 'nk-basis-meta' }, '简报只写了「' + briefText + '」') : null,
+          receipt ? h('div', { className: 'nk-basis-receipt' }, receipt) : null,
+          (row.knownBy.length || row.label === '秘密') ? h('div', { className: 'nk-basis-meta' }, '已登记知情人 · ' + (row.knownBy.join('、') || '未记录')) : null,
+          h('details', null, h('summary', null, '查看出处与简报原句'),
+            h('div', { className: 'nk-basis-meta' }, [row.source, row.sourceChapter ? '来源章节 ' + row.sourceChapter : ''].filter(Boolean).join(' · ')),
+            h('div', { className: 'nk-basis-meta' }, '最近变化 · ' + ([row.change, when(row.changedAt)].filter(Boolean).join(' · ') || '未记录')),
+            row.quote ? h('blockquote', null, row.quote + (row.quoteClipped ? '…' : '')) : h('div', { className: 'nk-basis-meta' }, '没有登记原文引句。'),
+            row.line ? h('pre', null, '预览 · ' + row.line) : h('div', { className: 'nk-basis-meta' }, '该条没有进入预览。'),
+            seen ? [...seen].filter(line => line !== row.line).map((line, n) => h('pre', { key: n }, '最近请求 · ' + line)) : null))
+      }
+      function list() {
+        const term = search.trim().toLowerCase()
+        const filtered = rows.filter(r => (filter === 'all' || (filter === 'in' && selected(r)) || (filter === 'out' && !selected(r)) ||
+          (filter === 'people' && (r.knownBy.length || r.label === '秘密' || r.label === '人物'))) &&
+          (!term || [r.title, r.quote, ...r.knownBy].join(' ').toLowerCase().includes(term)))
+        return h('div', null,
+          h('div', { className: 'nk-basis-tools' },
+            tabs([['all', '全部'], ['in', '预计带入'], ['out', '未带入'], ['people', '角色知情']], filter, v => { setFilter(v); setLimit(30) }, '筛选依据'),
+            h('input', { type: 'search', className: 'nk-input', 'aria-label': '搜索依据', placeholder: '找人物、记忆或引句', value: search, onChange: e => { setSearch(e.target.value); setLimit(30) } })),
+          filtered.length ? filtered.slice(0, limit).map(item) : h('p', null, rows.length ? '没有符合条件的记录。' : '还没有记忆或同人设定。章节收尾时登记的记忆会出现在这里。'),
+          filtered.length > limit ? button('继续显示 · 还剩 ' + (filtered.length - limit) + ' 条', () => setLimit(limit + 30)) : null)
+      }
+      return h('div', { className: 'nk-basis nk-context-anchor', 'aria-busy': busy },
+        header, intro, alert,
+        retained.length || otherBrief ? h('div', { className: 'nk-basis-note nk-basis-warning', role: 'status' },
+          h('strong', null, retained.length ? '最近请求仍含 ' + retained.length + ' 条预览外的资料' : '最近请求还含其他版本或章节的简报'),
+          h('div', null, '旧对话或单独查询可能带回这些内容。需要严格隔离时，请新建对话，再调用本章简报。')) : null,
+        basis.warning ? h('div', { className: 'nk-basis-note' }, basis.warning) : null,
+        !basis.editable || readOnly ? h('div', { className: 'nk-basis-meta' }, '当前只读。开启写入并进入正在写作的章节后，可以排除单条依据。') : null,
+        notice ? h('div', { className: 'nk-basis-note', role: 'status' }, notice) : null,
+        changed ? h('div', { className: 'nk-basis-note nk-basis-pending' },
+          h('div', null, '选择仅在预览中。应用将更新本章简报，保留正文和记忆原卡。此前对话仍可能含有旧内容。'),
+          h('div', { className: 'nk-basis-actions' }, button('撤销选择', () => refresh(), false, busy),
+            button('应用到本章', () => refresh(basis.excludedKeys, true), true, busy || readOnly || !!error))) : null,
+        h('div', { className: 'nk-basis-tabs' }, tabs([['items', '记忆与设定'], ['brief', '简报原文'], ['request', 'AI 请求']], tab, setTab, '依据视图')),
+        tab === 'request' ? requestList() : tab === 'brief' ? brief() : list())
+    }
+
     function Workbench(props) {
       // initialSection 只给快照验收/深链用：正常打开永远从书桌起。
       const { sessionId, remote, embedded = false, onClose = null, initialSection = 'desk' } = props
@@ -722,7 +929,7 @@ window.__ModuleLoader__.load({
       const focusChapter = React.useRef(false)
       function setSection(key, edit = false) {
         navigation.current++
-        showContext.current = false
+        setBasisOpen(false)
         focusChapter.current = edit
         setChapterPane('')
         selectPage(key)
@@ -743,12 +950,11 @@ window.__ModuleLoader__.load({
       }, [skinTone])
       const [storyData, setStoryData] = React.useState(null)
       const [materialData, setMaterialData] = React.useState(null)
-      const showContext = React.useRef(false)
-      React.useEffect(function () {
-        if (section !== 'data' || !showContext.current || !materialData) return
-        showContext.current = false
-        mainRef.current?.querySelector('.nk-context-anchor')?.scrollIntoView?.({ block: 'start' })
-      }, [section, materialData])
+      const [basisOpen, setBasisOpen] = React.useState(false)
+      function showBasis() {
+        setSection('data')
+        setBasisOpen(true)
+      }
       const [mediaData, setMediaData] = React.useState(null)
       const [personaData, setPersonaData] = React.useState(null)
       const [personaImportPath, setPersonaImportPath] = React.useState('')
@@ -812,7 +1018,6 @@ window.__ModuleLoader__.load({
       const [planBusy, setPlanBusy] = React.useState(false)
       const [planMessage, setPlanMessage] = React.useState('')
       const [operationsData, setOperationsData] = React.useState(null)
-      const [previewData, setPreviewData] = React.useState(null)
       // 有未保存正文时，「返回任务卡」第一次点只给提醒，第二次才真走。
       // 导入动线：选目录 → 列文件 → 学文笔 / 建 canon。右栏删掉后，这是唯一的导入入口。
       const [importDir, setImportDir] = React.useState('')
@@ -972,7 +1177,7 @@ window.__ModuleLoader__.load({
         setPlanDraft(null)
         setPlanMessage('')
         setOperationsData(null)
-        setPreviewData(null)
+        setBasisOpen(false)
       }, [data && data.book])
 
       React.useEffect(function () {
@@ -1800,18 +2005,6 @@ window.__ModuleLoader__.load({
         }
       }, [remote, sessionId])
 
-      const previewContextNow = React.useCallback(async function () {        if (!remote || !data || !data.book) return
-        try {
-          const preview = await Promise.resolve(remote.previewContext(sessionId, {
-            book: data.book,
-            chapter: session ? session.chapter : 1,
-          })).then(unwrap)
-          setPreviewData(preview)
-        } catch (error) {
-          setBeatMessage(String(error?.message ?? error))
-        }
-      }, [remote, sessionId, data, session])
-
       const searchMemoryNow = React.useCallback(async function () {        if (!remote || !data || !data.book) return
         const query = memoryQuery.trim()
         if (!query) { setMemoryHits(null); return }
@@ -2219,7 +2412,7 @@ window.__ModuleLoader__.load({
                     disabled: deskPrimary.disabled || !deskPrimary.action,
                     onClick: deskPrimary.action || undefined,
                   }, deskPrimary.label, icon('arrow')),
-                  h('button', { type: 'button', className: 'nk-btn', onClick: function () { setSection('data'); showContext.current = true } }, '查看写作依据'),
+                  h('button', { type: 'button', className: 'nk-btn', onClick: showBasis }, '查看写作依据'),
                   draftState.recovery ? h('button', { type: 'button', className: 'nk-btn',
                     onClick: () => setSection('chapter') }, '查看未保存的恢复副本') : null,
                   saveState.message
@@ -3686,6 +3879,21 @@ window.__ModuleLoader__.load({
       }
 
       function dataView() {
+        if (basisOpen && data?.book) {
+          const target = session?.id && !session.id.startsWith('body:') ? session.id : null
+          return h('div', { className: 'nk-wb-body', key: 'basis-view' }, h(ChapterBasis, {
+            key: JSON.stringify([sessionId, data.book, session?.id]), remote, sessionId, book: data.book,
+            chapter: session?.chapter || workbenchNextChapter || 1, chapterSessionId: target,
+            readOnly: writingOff || !!session?.readOnly,
+            onBack: () => setSection('chapter', true),
+            onSaved: result => setState(previous => {
+              const previousData = previous.data
+              if (!target || previousData?.session?.id !== target || previousData.book !== result.book) return previous
+              return { ...previous, data: { ...previousData, contexts: result.segments,
+                session: { ...previousData.session, revision: result.revision, verification: null } } }
+            }),
+          }))
+        }
         if (!data?.book || !materialData) {
           return h('div', { className: 'nk-wb-body' },
             pageHead('资料与设置', data?.book ? '管理作品与写作资料。' : '可以先开启工作台写入，再新建或导入作品。'),
@@ -3700,7 +3908,7 @@ window.__ModuleLoader__.load({
         const sources = sourcesData && Array.isArray(sourcesData.sources) ? sourcesData.sources : []
         const operations = operationsData && Array.isArray(operationsData.items) ? operationsData.items : []
         const profiles = Array.isArray(style.kitProfiles) ? style.kitProfiles : []
-        const contexts = (previewData && Array.isArray(previewData.segments)) ? previewData.segments : ((data && data.contexts) || [])
+        const contexts = data.contexts || []
         const totalChars = contexts.reduce(function (sum, segment) { return sum + Math.max(0, segment.chars || 0) }, 0) || 1
         const palette = ['#b5432d', '#3f5f8a', '#2f6a5a', '#a87322']
 
@@ -3775,7 +3983,7 @@ window.__ModuleLoader__.load({
         })
         const versionBlock = contexts.length
           ? versionRows.concat([h('div', { className: 'nk-tiny', style: { marginTop: 8 } },
-              '版本号不同只说明资料改过，不等于本章失效；要看最新装配请点「预览依据」。')])
+              '版本号不同只说明资料改过，不等于本章失效；要看最新装配请点「查看写作依据」。')])
           : [inlineEmpty('开章后，这里会比较本章采用的依据与当前资料。')]
         const issueRows = issues.length
           ? issues.slice(0, 8).map(function (issue, index) {
@@ -3813,7 +4021,7 @@ window.__ModuleLoader__.load({
           h(LegacyImportCard, { remote: remote, sessionId: sessionId, book: book, onDone: function () { load(book) } }),
           block('故事总控 runbook', runs.length ? runs.length + ' 个' : '无', runRows),
           block('来源库', sources.length + ' 份', sourceRows),
-          h('div', { className: 'nk-context-anchor' }, block('本章依据', previewData && previewData.available ? fmtNum(previewData.chars || 0) + ' 字 · ' + previewData.mode : '已装配快照', contextRows)),
+          h('div', { className: 'nk-context-anchor' }, block('本章依据', '章节快照', contextRows)),
           block('依据版本对照', '开章时 vs 现在', versionBlock),
           block('操作记录', operations.length + ' 条', operationRows),
         ]
@@ -3826,7 +4034,7 @@ window.__ModuleLoader__.load({
 
         return h('div', { className: 'nk-wb-body' },
           pageHead('资料与设置', '来源库、本章依据、操作日志，以及总开关与模式。',
-            data?.book ? h('button', { type: 'button', className: 'nk-btn', onClick: previewContextNow }, previewData ? '重新预览依据' : '预览依据') : null),
+            data?.book ? h('button', { type: 'button', className: 'nk-btn', onClick: showBasis }, '查看写作依据') : null),
           h('div', { className: 'nk-wb-grid' },
             h('div', { className: 'nk-wb-col' }, ...left),
             h('div', { className: 'nk-wb-col nk-wb-aside' }, ...right)))
@@ -4053,6 +4261,7 @@ window.__ModuleLoader__.load({
             })(),
           ),
           h('div', { className: 'nk-chapter-notes' },
+            h('button', { type: 'button', className: 'nk-btn', style: { marginBottom: 10 }, onClick: showBasis }, '核对 AI 写作依据'),
             h('div', { style: { ...faint, marginBottom: 4 } }, '写作依据'),
             (data && data.contexts ? data.contexts : []).map(function (segment) {
               return h('div', { key: segment.component, style: { ...row, borderBottom: 'none', padding: '3px 0' } },

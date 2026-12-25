@@ -364,3 +364,47 @@
   .nk-wb .nk-warnbar-actions { gap: 5px; }
   .nk-wb .nk-warnbar-actions button { padding: 5px 7px; }
 }
+
+/* 写作依据 */
+.nk-basis { max-width: 960px; margin: 0 auto; font-size: 13px; line-height: 1.65; overflow-wrap: anywhere; }
+.nk-basis-head, .nk-basis-lead, .nk-basis-tools, .nk-basis-actions, .nk-basis-line, .nk-basis-options {
+  display: flex; align-items: center; gap: 8px; flex-wrap: wrap; min-width: 0;
+}
+.nk-basis-head, .nk-basis-lead, .nk-basis-tools { justify-content: space-between; gap: 12px; }
+.nk-basis .nk-h2 { font-size: 22px; margin: 1px 0 0; }
+.nk-basis-lead { background: linear-gradient(110deg, var(--nk-accent-soft), transparent), var(--nk-card-bg); border: 1px solid var(--nk-accent-line); margin: 16px 0 10px; padding: 14px 18px; border-radius: 12px; }
+.nk-basis-lead strong { font: 600 22px/1.4 var(--nk-serif); }
+.nk-basis-meta { color: var(--nk-ink-2); font-size: 12px; }
+.nk-basis-options { gap: 4px; }
+.nk-basis-options button { appearance: none; border: 0; cursor: pointer; color: var(--nk-ink-2); background: transparent; padding: 6px 10px; border-radius: 6px; font-size: 12.5px; }
+.nk-basis-options button:hover { background: var(--nk-surface); }
+.nk-basis-options button[aria-pressed=true] { background: var(--nk-accent-soft); color: var(--nk-accent); font-weight: 600; }
+.nk-basis-tabs { margin-top: 14px; border-bottom: 1px solid var(--nk-line); }
+.nk-basis-tabs button { font-size: 14px; padding: 9px 14px; border-radius: 0; border-bottom: 2px solid transparent; }
+.nk-basis-tabs button[aria-pressed=true] { border-bottom-color: var(--nk-accent); background: transparent; }
+.nk-basis-tools { margin: 14px 0; }
+.nk-basis-tools .nk-input { max-width: 250px; flex: 1 1 150px; margin: 0; }
+.nk-basis-item, .nk-basis-list details { padding: 13px 16px; border: 1px solid var(--nk-line); border-radius: 10px; background: var(--nk-card-bg); margin: 9px 0; }
+.nk-basis-tag { padding: 2px 8px; border-radius: 5px; background: var(--nk-surface-2); font-size: 12px; color: var(--nk-ink-2); }
+.nk-basis-tag[data-active=true] { color: var(--dsw-alias-state-success-primary, var(--nk-ink)); background: color-mix(in srgb, #318664 13%, transparent); }
+.nk-basis-list .nk-basis-tag { margin-right: 9px; }
+.nk-basis-title { font: 600 15px/1.65 var(--nk-serif); margin: 6px 0; }
+.nk-basis-line button { margin-left: auto; }
+.nk-basis summary { cursor: pointer; color: var(--nk-ink-2); font-size: 12.5px; padding: 4px 0; }
+.nk-basis summary:hover { color: var(--nk-accent); }
+.nk-basis pre, .nk-basis blockquote { margin: 10px 0 0; padding: 10px 14px; white-space: pre-wrap; background: var(--nk-surface); border-radius: 6px; font: inherit; overflow-wrap: anywhere; max-height: 380px; overflow: auto; }
+.nk-basis blockquote { border-left: 3px solid var(--nk-accent-line); }
+.nk-basis-note { padding: 10px 14px; margin: 12px 0; border-radius: 8px; background: var(--nk-card-bg); border: 1px solid var(--nk-accent-line); }
+.nk-basis-pending { position: sticky; top: 0; z-index: 2; box-shadow: 0 3px 10px #0001; }
+.nk-basis-pending .nk-basis-actions { margin-top: 8px; }
+@container kit (max-width: 600px) {
+  .nk-basis-options button { padding: 7px; }
+  .nk-basis-tools .nk-input { max-width: none; flex-basis: 100%; }
+  .nk-basis-lead, .nk-basis-item, .nk-basis-list details { padding: 11px; }
+  .nk-basis-line { gap: 5px; }
+  .nk-basis-pending { position: static; }
+}
+
+.nk-basis-receipt { color: var(--nk-accent); font-size: 12px; margin: 3px 0; }
+.nk-basis-warning { border-left: 3px solid var(--nk-accent); background: var(--nk-accent-soft); }
+.nk-basis-warning strong { color: var(--nk-accent); }
