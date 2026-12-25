@@ -3360,7 +3360,9 @@ window.__ModuleLoader__.load({
         }
         const facts = Array.isArray(canon.facts) ? canon.facts : []
         const characters = Array.isArray(canon.characters) ? canon.characters : []
-        const worldRules = Array.isArray(canon.worldRules) ? canon.worldRules : []
+        const worldRules = (Array.isArray(canon.worldRules) ? canon.worldRules : []).map(function (rule) {
+          return typeof rule === 'string' ? rule : String(rule?.text || rule?.rule || rule?.event || '')
+        }).filter(Boolean)
         const forbidden = Array.isArray(canon.forbidden) ? canon.forbidden : []
         const findings = session && session.verification && Array.isArray(session.verification.findings) ? session.verification.findings : []
         const describeChange = function (change) {
